@@ -2,7 +2,7 @@ name: cameraui
 
 services:
   cameraui:
-    image: gedeadisurya/camera-ui:latest
+    image: gedeadisurya/camera-ui:kapitmas
     container_name: cameraui
     restart: unless-stopped
     stop_grace_period: 30s
