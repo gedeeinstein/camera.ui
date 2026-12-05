@@ -61,6 +61,7 @@ export interface FrameWorkerDetectionNamespaces {
 
 export interface DetectionEventNamespaces {
   detectionEventSubject: string;
+  activitySubject: string;
 }
 
 export interface TerminalManagerNamespaces {
@@ -197,6 +198,7 @@ export class NamespaceManager {
   static detectionEventNamespaces(cameraId: string): DetectionEventNamespaces {
     return {
       detectionEventSubject: `camera.${cameraId}.events.subject`,
+      activitySubject: `camera.${cameraId}.activity.subject`,
     };
   }
 

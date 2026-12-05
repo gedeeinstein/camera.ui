@@ -1,7 +1,7 @@
 import { mergeWith } from '@camera.ui/common/utils';
 
 import { inject, tryInject } from '../../container.js';
-import { camviewLayoutFieldsSchema } from '../schemas/users.schema.js';
+import { CAMVIEW_CUSTOM_GRID_SIZE } from '../schemas/users.schema.js';
 import { AuthService } from './auth.service.js';
 
 import type { Database } from '../database/index.js';
@@ -201,7 +201,7 @@ export class UsersService {
     await this.dbs.commit(this.dbs.usersDB, existing._id, (current) => {
       if (!current) return undefined;
 
-      current.preferences.camview.views.push(viewData);
+      current.preferences.camview.views.push(withCustomGrid(viewData));
 
       return current;
     });
@@ -216,14 +216,13 @@ export class UsersService {
     const user = await this.dbs.commit(this.dbs.usersDB, existing._id, (current) => {
       if (!current) return undefined;
 
-      const index = current.preferences.camview.views.findIndex((v) => v._id === viewid);
-      if (index === -1) return undefined;
+      const view = current.preferences.camview.views.find((v) => v._id === viewid);
+      if (!view) return undefined;
 
-      const view = { ...current.preferences.camview.views[index], ...viewData };
-      if (viewData.viewSize !== undefined || viewData.grid !== undefined || viewData.cameras !== undefined) {
-        camviewLayoutFieldsSchema.parse(view);
-      }
-      current.preferences.camview.views[index] = view;
+      mergeWith(view, viewData, (source: any, target: any) => {
+        if (Array.isArray(source)) return target;
+      });
+      withCustomGrid(view);
 
       return current;
     });
@@ -446,4 +445,10 @@ function isAdmin(role: DBUser['role']): boolean {
 
 function sameSensor(a: DBHiddenSensor, b: DBHiddenSensor): boolean {
   return a.pluginName === b.pluginName && a.id === b.id;
+}
+
+// only the 64-slot size carries a custom grid, choosing a preset drops it
+function withCustomGrid<T extends Pick<DBCamviewLayout, 'viewSize' | 'grid'>>(view: T): T {
+  if (view.viewSize !== CAMVIEW_CUSTOM_GRID_SIZE) view.grid = null;
+  return view;
 }

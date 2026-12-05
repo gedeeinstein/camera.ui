@@ -1,5 +1,5 @@
 <template>
-  <div class="h-full w-full relative" :class="{ 'dark-mode': !(editMode && fixedLayout) }">
+  <div class="h-full w-full dark-mode relative">
     <CuiTopNavbar :left-offset="navbarOffset" animate>
       <template #left>
         <CuiTopNavbarItem
@@ -7,7 +7,7 @@
           type="dropdown"
           :label="currentView.name"
           :menu-open="menuRef?.isOpen"
-          :disabled="isLoading || editView || Boolean(rearrangeDraft)"
+          :disabled="isLoading || editView"
           @click="(e) => menuRef?.toggleMenu(e)"
         />
 
@@ -16,22 +16,9 @@
 
       <template #right>
         <CuiTopNavbarItem
-          v-if="!editMode && currentView"
-          v-tooltip.bottom="{ value: rearrangeMode ? $t('views.camview.rearrange_done') : $t('views.camview.rearrange') }"
-          :aria-label="rearrangeMode ? $t('views.camview.rearrange_done') : $t('views.camview.rearrange')"
-          :active="rearrangeMode"
-          :disabled="isLoading || (fixedLayout && Boolean(expandedCameraId))"
-          @click="toggleRearrange"
-        >
-          <template #icon>
-            <i-mdi:cursor-move v-if="!rearrangeMode" width="100%" height="100%" />
-            <i-mdi:check v-else width="100%" height="100%" />
-          </template>
-        </CuiTopNavbarItem>
-
-        <CuiTopNavbarItem
-          v-if="!editMode && currentView && rearrangeMode && !fixedLayout && !smBreakpoint"
+          v-if="editMode && !smBreakpoint"
           v-tooltip.bottom="{ value: $t('views.camview.rearrange_fit_aspect') }"
+          :disabled="!placedCameras.length"
           @click="viewDndRef?.fitAspectRatios()"
         >
           <template #icon>
@@ -39,15 +26,13 @@
           </template>
         </CuiTopNavbarItem>
 
-        <CuiTopNavbarItem
-          v-if="!editMode && currentView && rearrangeMode && !fixedLayout && !smBreakpoint"
-          v-tooltip.bottom="{ value: $t('views.camview.rearrange_auto') }"
-          @click="viewDndRef?.compactGrid()"
-        >
+        <CuiTopNavbarItem v-if="editMode" v-tooltip.bottom="{ value: $t('views.camview.rearrange_auto') }" @click="viewDndRef?.compactGrid()">
           <template #icon>
             <i-mdi:auto-fix width="100%" height="100%" />
           </template>
         </CuiTopNavbarItem>
+
+        <Divider v-if="editMode" layout="vertical" />
 
         <CuiTopNavbarItem
           v-if="!editMode && currentView"
@@ -75,45 +60,21 @@
 
         <Divider v-if="!editMode && currentView" layout="vertical" />
 
-        <CuiTopNavbarItem
-          v-if="!editMode && currentView"
-          :disabled="rearrangeMode"
-          v-tooltip.bottom="{ value: $t('components.form.tooltip.delete') }"
-          @click="openDialog('removeView')"
-        >
+        <CuiTopNavbarItem v-if="!editMode && currentView" v-tooltip.bottom="{ value: $t('components.form.tooltip.delete') }" @click="openDialog('removeView')">
           <template #icon>
             <i-mdi:delete width="100%" height="100%" />
           </template>
         </CuiTopNavbarItem>
 
-        <CuiTopNavbarItem
-          v-if="!editView && !newView && currentView"
-          :disabled="rearrangeMode"
-          v-tooltip.bottom="{ value: $t('components.form.tooltip.edit') }"
-          :aria-label="$t('components.form.tooltip.edit')"
-          @click="startEdit"
-        >
+        <CuiTopNavbarItem v-if="!editView && !newView && currentView" v-tooltip.bottom="{ value: $t('components.form.tooltip.edit') }" @click="editView = true">
           <template #icon>
             <i-mdi:pencil width="100%" height="100%" />
           </template>
         </CuiTopNavbarItem>
 
-        <CuiTopNavbarItem
-          v-if="!editView && !newView"
-          :disabled="rearrangeMode"
-          v-tooltip.bottom="{ value: $t('components.form.tooltip.new') }"
-          :aria-label="$t('components.form.tooltip.new')"
-          @click="newViewMenuRef?.toggleMenu"
-        >
+        <CuiTopNavbarItem v-if="!editView && !newView" v-tooltip.bottom="{ value: $t('views.camview.new_view') }" @click="openDialog('newView')">
           <template #icon>
-            <i-mdi:plus
-              class="transform transition-transform duration-300"
-              :class="{
-                'rotate-45': newViewMenuRef?.isOpen,
-              }"
-              width="100%"
-              height="100%"
-            />
+            <i-mdi:plus width="100%" height="100%" />
           </template>
         </CuiTopNavbarItem>
 
@@ -122,7 +83,7 @@
         <CuiTopNavbarItem
           v-if="editView || newView"
           :label="$t('components.form.button.save')"
-          :disabled="isLoading"
+          :disabled="cards.every((c) => c.lastDroppedCamera === undefined)"
           primary
           @click="changeOrAddView"
         />
@@ -159,24 +120,33 @@
         <div v-else-if="currentView || newView" class="w-full h-full" :class="{ 'p-2 pb-0': !smBreakpoint }">
           <CuiCameraViewDnD
             ref="viewDndRef"
-            :key="uiSettings.camview.viewid + (newView ? '-new' : editView ? '-edit' : '-view')"
+            :key="uiSettings.camview.viewid + (newView ? '-new' : '-view')"
             :cameras="cameras?.result || []"
             :edit-mode="newView || editView"
-            :rearrange-mode="rearrangeMode"
-            :view-size
-            :grid="layout?.grid"
-            :title="layout?.name"
+            :can-fill="canFillCameras"
+            :selecting="selectionMode"
+            :selected-ids="selectedIds"
+            :view-size="newView ? viewForm.viewSize : viewSize"
+            :grid="newView ? viewForm.grid : viewGrid"
+            :title="viewForm.name"
             :cards
             :camera-card-props
             :camera-card-models
             :fullscreen-inset-bottom="fullscreenTimelineShown ? timelineHeight : undefined"
+            :hold-groups="playbackActive"
             @drop="dropCamera"
+            @update="updateCard"
+            @select="(camera: DBCamera) => toggleSelection(camera._id)"
             @remove="removeCamera"
+            @fill="fillCameras"
+            @clear="clearCameras"
             @change-view-size="openDialog('editView')"
             @expand="expandCamera"
             @fullscreen="onCameraFullscreen"
-            @rearrange="rearrangeCamera"
-            @swap-slots="swapSlots"
+            @layout="applyLayout"
+            @add="addCamera"
+            @remove-place="removePlace"
+            @remove-empty="removeEmptyPlaces"
           >
             <template #fullscreen-actions>
               <Button
@@ -294,7 +264,84 @@
 
     <CuiMenu ref="cardFitMenuRef" :items="cardFitItems" />
 
-    <CuiMenu ref="newViewMenuRef" :items="addViewItems" />
+    <CuiFloatingButtonGroup v-if="editMode" force-visible :offset="viewDndRef?.sidebarInset ? `calc(${viewDndRef.sidebarInset}px + 1.25rem)` : undefined">
+      <template v-if="!selectionMode">
+        <CuiFloatingButton
+          :tooltip-props="{ value: $t('views.camview.select') }"
+          :button-props="{ severity: 'secondary', disabled: !placedCameras.length }"
+          :icon="SelectIcon"
+          :icon-props="{ width: '100%', height: '100%' }"
+          @click="enterSelectionMode"
+        />
+        <CuiFloatingButton
+          v-if="!lgBreakpoint"
+          :tooltip-props="{ value: $t('views.camview.add_camera') }"
+          :button-props="{ severity: 'secondary', disabled: !unplacedCameras.length }"
+          :icon="AddCameraIcon"
+          :icon-props="{ width: '100%', height: '100%' }"
+          @click="(event: MouseEvent) => addCameraMenuRef?.toggleMenu(event)"
+        />
+        <CuiFloatingButton
+          :tooltip-props="{ value: $t('views.camview.add_place') }"
+          :button-props="{ severity: 'secondary', disabled: places.length >= MAX_VIEW_TILES }"
+          :icon="AddPlaceIcon"
+          :icon-props="{ width: '100%', height: '100%' }"
+          @click="addPlace()"
+        />
+        <CuiFloatingButton
+          v-if="!lgBreakpoint"
+          :tooltip-props="{ value: canFillCameras ? $t('views.camview.fill_cameras') : $t('views.camview.clear_cameras') }"
+          :button-props="canFillCameras ? { class: 'text-white' } : { severity: 'danger', disabled: !placedCameras.length }"
+          :icon="canFillCameras ? FillCamerasIcon : ClearCamerasIcon"
+          :icon-props="{ width: '26px', height: '26px' }"
+          @click="canFillCameras ? fillCameras() : clearCameras()"
+        />
+      </template>
+
+      <template v-else>
+        <CuiFloatingButton
+          :tooltip-props="{ value: $t('components.form.tooltip.cancel_selection') }"
+          :button-props="{ severity: 'secondary' }"
+          :icon="CloseIcon"
+          :icon-props="{ width: '100%', height: '100%' }"
+          @click="exitSelectionMode"
+        />
+        <CuiFloatingButton
+          :tooltip-props="{ value: allSelected ? $t('components.form.tooltip.deselect_all') : $t('components.form.tooltip.select_all') }"
+          :button-props="{ severity: allSelected ? 'primary' : 'secondary' }"
+          :icon="SelectAllIcon"
+          :icon-props="{ width: '100%', height: '100%' }"
+          @click="toggleSelectAll"
+        />
+        <CuiFloatingButton
+          :tooltip-props="{ value: $t('components.form.label.activity_mode') }"
+          :button-props="{ severity: 'secondary', disabled: !selectedIds.size }"
+          :icon="ActivityModeIcon"
+          :icon-props="{ width: '100%', height: '100%' }"
+          @click="(event: MouseEvent) => openBulkMenu('activity', event)"
+        />
+        <CuiFloatingButton
+          :tooltip-props="{ value: $t('views.camview.picture') }"
+          :button-props="{ severity: 'secondary', disabled: !selectedIds.size }"
+          :icon="SnapshotIcon"
+          :icon-props="{ width: '100%', height: '100%' }"
+          @click="(event: MouseEvent) => openBulkMenu('picture', event)"
+        />
+        <CuiFloatingButton
+          :tooltip-props="{ value: $t('views.camview.remove_selected') }"
+          :button-props="{ severity: 'danger', disabled: !selectedIds.size }"
+          :icon="TrashIcon"
+          :icon-props="{ width: '100%', height: '100%' }"
+          @click="removeSelected"
+        />
+      </template>
+    </CuiFloatingButtonGroup>
+
+    <CuiMenu ref="bulkMenuRef" :items="bulkMenuItems" :sheet="!lgBreakpoint" dividers="sections" />
+
+    <CuiMenu ref="addCameraMenuRef" :items="addCameraItems" :sheet="!lgBreakpoint" />
+
+    <CuiMenu ref="controlMenuRef" :items="controlMenuItems" :sheet="!isFullscreen" :popover="{ appendTo: topmostFullscreen ?? 'body' }" />
   </div>
 </template>
 
@@ -302,16 +349,21 @@
 import { useTopmostFullscreenElement } from '@camera.ui/browser';
 import { CuiTimeline, useMultiNvrPlayback } from '@camera.ui/nvr';
 import StreamingModeMseIcon from '~icons/cbi/iosfacetime';
-import ActivityModeActivityIcon from '~icons/fluent/pulse-24-filled';
+import ActivityModeIcon from '~icons/fluent/pulse-24-filled';
+import SelectAllIcon from '~icons/fluent/select-all-on-20-filled';
+import SnapshotIcon from '~icons/mdi/camera-timer';
+import CloseIcon from '~icons/mdi/close';
+import ClearCamerasIcon from '~icons/mdi/grid-off';
+import TrashIcon from '~icons/mdi/delete-outline';
+import FillCamerasIcon from '~icons/mdi/view-grid-plus';
+import SelectIcon from '~icons/tabler/dots-filled';
+import AddPlaceIcon from '~icons/tabler/layout-grid-add';
+import AddCameraIcon from '~icons/mdi/plus';
 import SpeakerOnIcon from '~icons/heroicons/speaker-wave-16-solid';
 import SpeakerOffIcon from '~icons/heroicons/speaker-x-mark-16-solid';
-import ActivityModeSleepIcon from '~icons/icon-park-solid/sleep';
 import StreamingModeAutoIcon from '~icons/material-symbols/motion-photos-auto-outline-rounded';
-import NewViewIcon from '~icons/mdi/card-plus-outline';
-import ActivityModePerCameraIcon from '~icons/mdi/cctv';
 import DetectionsOnIcon from '~icons/mdi/motion-sensor';
 import DetectionsOffIcon from '~icons/mdi/motion-sensor-off';
-import ActivityModeWebcamIcom from '~icons/mdi/webcam';
 import FullscreenOffIcon from '~icons/mingcute/fullscreen-exit-fill';
 import FullscreenOnIcon from '~icons/mingcute/fullscreen-fill';
 import SourceRoleHighIcon from '~icons/mynaui/letter-h-square-solid';
@@ -319,19 +371,20 @@ import SourceRoleLowIcon from '~icons/mynaui/letter-l-square-solid';
 import SourceRoleMidIcon from '~icons/mynaui/letter-m-square-solid';
 import StreamingModeWebrtcIcon from '~icons/simple-icons/webrtc';
 
-import { CAMVIEW_MAX_SLOTS, camviewSlotCount } from '@shared/types';
-
 import { CamerasQuery } from '@/api/routes/cameras.js';
 import { UsersQuery } from '@/api/routes/users.js';
 import { deepToRaw } from '@/common/utils.js';
-import { assignCameraToSlot, swapCameraSlots } from '@/components/CuiCameraViewDnD/assignments.js';
+import { ACTIVITY_MODE_ITEMS, useTileOptions } from '@/components/CuiCameraViewDnD/useTileOptions.js';
 import CuiCameraViewDnD from '@/components/CuiCameraViewDnD/CuiCameraViewDnD.vue';
+import { framesOf, freeFrame, isTemplate, placeCards, smallestFrame, templateCards, tileCameras, tileOf, viewCards } from '@/components/CuiCameraViewDnD/tiles.js';
+import { camviewShape, GRID_SCALE, gridInfoOf, MAX_VIEW_TILES, slotCountOf } from '@/components/CuiCameraViewDnD/types.js';
 import CamviewFormDialog from '@/components/CuiDialog/templates/CamviewForm/CamviewForm.vue';
 import { FindObjectKey } from '@/components/CuiFindObjectView/types.js';
 import { TOPNAVBAR_HEIGHT } from '@/components/CuiTopNavbar/types.js';
 
 import type { CuiCameraCardModels, CuiCameraCardProps } from '@/components/CuiCameraCard/types.js';
-import type { CardState } from '@/components/CuiCameraViewDnD/types.js';
+import type { StoredTiles } from '@/components/CuiCameraViewDnD/tiles.js';
+import type { CardState, GsLayoutItem, TilePatch } from '@/components/CuiCameraViewDnD/types.js';
 import type { CuiCamviewControlItem, CuiCamviewControlsProps } from '@/components/CuiCamviewControls/types.js';
 import type { CamviewFormProps } from '@/components/CuiDialog/templates/CamviewForm/types.js';
 import type { FindPick } from '@/components/CuiFindObjectView/types.js';
@@ -339,8 +392,8 @@ import type CuiMenu from '@/components/CuiMenu/CuiMenu.vue';
 import type { MenuItem } from '@/components/CuiMenu/types.js';
 import type { SimilarResultOpen } from '@/components/CuiSimilarResults/types.js';
 import type { VideoStreamingMode } from '@camera.ui/browser';
-import type { StreamingRole } from '@camera.ui/sdk';
-import type { DBCamera, DBCamviewCardFit, DBCamviewLayout, DBCamviewLayoutCamera } from '@shared/types';
+import type { CameraActivityMode, StreamingRole } from '@camera.ui/sdk';
+import type { CamviewTileFrame, DBCamera, DBCamviewCardFit, DBCamviewLayout, DBCamviewLayoutCamera, DBCamviewViewSize } from '@shared/types';
 import type { HTMLAttributes } from 'vue';
 
 interface PlayerControls {
@@ -351,6 +404,17 @@ interface PlayerControls {
 
 const usersQuery = new UsersQuery();
 const camerasQuery = new CamerasQuery();
+
+const SOURCE_ROLE_ITEMS = [
+  { role: 'high-resolution', key: 'high', icon: SourceRoleHighIcon },
+  { role: 'mid-resolution', key: 'mid', icon: SourceRoleMidIcon },
+  { role: 'low-resolution', key: 'low', icon: SourceRoleLowIcon },
+] as const;
+const STREAMING_MODE_ITEMS = [
+  { mode: 'auto', icon: StreamingModeAutoIcon },
+  { mode: 'webrtc', icon: StreamingModeWebrtcIcon },
+  { mode: 'mse', icon: StreamingModeMseIcon },
+] as const;
 
 const props = withDefaults(
   defineProps<{
@@ -366,6 +430,7 @@ const props = withDefaults(
 const { t } = useI18n();
 const timelineLocaleSettings = useTimelineLocale();
 const dialog = useCuiDialog();
+const { activityItems, pictureItems } = useTileOptions();
 const { bottombarHeight } = useSharedCuiStates();
 const { smBreakpoint, lgBreakpoint, phoneBreakpoint, shortBreakpoint } = useSharedCuiBreakpoint();
 const topmostFullscreen = useTopmostFullscreenElement();
@@ -386,16 +451,15 @@ const { mutateAsync: patchViewSilent } = usersQuery.patchViewQuerySilent();
 
 const { navbarWidth, navbarLeft } = toRefs(props);
 const menuRef = useTemplateRef<InstanceType<typeof CuiMenu>>('menuRef');
-const newViewMenuRef = useTemplateRef<InstanceType<typeof CuiMenu>>('newViewMenuRef');
+const bulkMenuRef = useTemplateRef<InstanceType<typeof CuiMenu>>('bulkMenuRef');
+const addCameraMenuRef = useTemplateRef<InstanceType<typeof CuiMenu>>('addCameraMenuRef');
 const cardFitMenuRef = useTemplateRef<InstanceType<typeof CuiMenu>>('cardFitMenuRef');
+const controlMenuRef = useTemplateRef<InstanceType<typeof CuiMenu>>('controlMenuRef');
 const viewDndRef = useTemplateRef<InstanceType<typeof CuiCameraViewDnD>>('viewDndRef');
 const cuiTimelineRef = useTemplateRef<InstanceType<typeof CuiTimeline>>('cuiTimelineRef');
 const viewForm = ref<DBCamviewLayout>({} as DBCamviewLayout);
 const editView = ref(false);
 const newView = ref(false);
-const rearrangeMode = ref(false);
-const rearrangeDraft = shallowRef<DBCamviewLayoutCamera[]>();
-const toast = useCuiToast();
 const timelineState = ref(false);
 const timelineSpaceOccupied = ref(false);
 const timelineAnimating = ref(false);
@@ -405,18 +469,32 @@ const fullscreenControlsCollapsed = ref(true);
 const exportMode = ref(false);
 const gridPlayers = reactive<PlayerControls>({ muted: true, sourceRole: 'low-resolution', streamingMode: 'auto' });
 const expandedPlayer = ref<PlayerControls>();
-const draftCards = ref<CardState[]>([]);
+const cards = ref<CardState[]>([]);
 const cardFitOverride = ref<DBCamviewCardFit>();
+const activityModeOverride = ref<CameraActivityMode | null>();
 const expandedCameraId = ref<string | null>(null);
 const fullscreenCameraId = ref<string | null>(null);
 const cameraCardModels = reactive<CuiCameraCardModels>({
   sourceRole: gridPlayers.sourceRole,
-  activityMode: uiSettings.value.camview.activityMode,
   streamingMode: gridPlayers.streamingMode,
 });
 
 const timelineClearance = 'calc(192px + var(--cui-bottom-gap))';
 const timelineHeight = '200px';
+
+const unplacedCameras = computed(() => {
+  const placed = new Set(cards.value.flatMap((card) => tileCameras(card.lastDroppedCamera, card.group)).map((camera) => camera._id));
+  return (cameras.value?.result ?? []).filter((camera) => !placed.has(camera._id));
+});
+const canFillCameras = computed(() => unplacedCameras.value.length > 0 && cards.value.some((card) => !card.lastDroppedCamera && !card.removed));
+const addCameraItems = computed<MenuItem[]>(() => unplacedCameras.value.map((camera) => ({ label: camera.name, onClick: () => addCamera(camera) })));
+const placedCameras = computed(() => cards.value.flatMap((card) => (card.lastDroppedCamera ? [card.lastDroppedCamera] : [])));
+const places = computed(() => cards.value.filter((card) => !card.removed));
+const { selectionMode, selectedIds, allSelected, enterSelectionMode, exitSelectionMode, toggleSelectAll, toggleSelection } = useCardSelection(
+  placedCameras,
+  (camera) => camera._id,
+);
+const selectedCards = computed(() => cards.value.filter((card) => card.lastDroppedCamera && selectedIds.value.has(card.lastDroppedCamera._id)));
 
 const isLoading = computed(() => camerasLoading.value || viewsLoading.value || removeViewPending.value || addViewPending.value || patchViewPending.value);
 const viewPending = computed(
@@ -444,9 +522,9 @@ const cameraCardProps = computed<Partial<CuiCameraCardProps>>(() => ({
   control: true,
   controlFsButton: !isFullscreen.value,
   toolbar: false,
-  expandableCard: slotCount.value > 1,
-  detectionIndicatorOverlay: !rearrangeMode.value && detectionsEnabled.value,
-  detectionIconsOverlay: !rearrangeMode.value && detectionsEnabled.value,
+  expandableCard: slotCountOf(viewShape.value) > 1,
+  detectionIndicatorOverlay: detectionsEnabled.value,
+  detectionIconsOverlay: detectionsEnabled.value,
   boundingBoxOverlay: false,
   cardClickAction: 'expand',
   viewTransition: true,
@@ -502,8 +580,8 @@ const contentContainerStyle = computed<HTMLAttributes['style']>(() => {
 const editMode = computed(() => editView.value || newView.value);
 
 const find = useFindObject({
-  shown: () => timelineState.value && !fullscreenCameraId.value && !editMode.value && !rearrangeMode.value,
-  pickable: () => !rearrangeMode.value,
+  shown: () => timelineState.value && !fullscreenCameraId.value && !editMode.value,
+  pickable: () => !editMode.value,
   searchable: () => (cameras.value?.result ?? []).some((camera) => viewCameraIds.value.includes(camera._id) && Boolean(camera.assignments?.object)),
 });
 const { segment: timelineSegment, views: timelineViews, keys: findKeys, count: findCount } = find;
@@ -520,37 +598,29 @@ const timelineStyle = computed<HTMLAttributes['style']>(() => {
 
 const detectionsEnabled = computed(() => uiSettings.value.camview.detections !== false);
 
-const activityMode = computed(() => uiSettings.value.camview.activityMode);
-const effectiveGridActivityMode = computed(() => activityMode.value ?? (fixedLayout.value ? 'activity' : undefined));
-
-const controlActivityMode = computed(() => (expandedPlayer.value ? activityMode.value : effectiveGridActivityMode.value));
+const activityMode = computed(() => (activityModeOverride.value === undefined ? currentView.value?.activityMode : activityModeOverride.value) ?? undefined);
 
 const playerControls = computed(() => expandedPlayer.value ?? gridPlayers);
+const currentSourceRole = computed(() => SOURCE_ROLE_ITEMS.find((item) => item.role === playerControls.value.sourceRole) ?? SOURCE_ROLE_ITEMS[0]);
+const currentStreamingMode = computed(() => STREAMING_MODE_ITEMS.find((item) => item.mode === playerControls.value.streamingMode) ?? STREAMING_MODE_ITEMS[2]);
+const currentActivityMode = computed(() => ACTIVITY_MODE_ITEMS.find((item) => item.mode === activityMode.value) ?? ACTIVITY_MODE_ITEMS[0]);
 
 const controlsStart = computed<CuiCamviewControlItem[]>(() => {
-  const { muted, sourceRole, streamingMode } = playerControls.value;
+  const { muted } = playerControls.value;
+  const resolution = currentSourceRole.value;
+  const streaming = currentStreamingMode.value;
   return [
     {
       id: 'resolution',
-      label:
-        sourceRole === 'low-resolution'
-          ? `${t('components.form.tooltip.resolution')}: ${t('components.form.tooltip.source_role_low')}`
-          : sourceRole === 'mid-resolution'
-            ? `${t('components.form.tooltip.resolution')}: ${t('components.form.tooltip.source_role_mid')}`
-            : `${t('components.form.tooltip.resolution')}: ${t('components.form.tooltip.source_role_high')}`,
-      icon: sourceRole === 'low-resolution' ? SourceRoleLowIcon : sourceRole === 'mid-resolution' ? SourceRoleMidIcon : SourceRoleHighIcon,
-      onClick: () => togglePlayerSourceRole(),
+      label: `${t('components.form.tooltip.resolution')}: ${t(`components.form.tooltip.source_role_${resolution.key}`)}`,
+      icon: resolution.icon,
+      onClick: (event) => openControlMenu('resolution', event),
     },
     {
       id: 'streaming',
-      label:
-        streamingMode === 'auto'
-          ? `${t('components.form.tooltip.mode')}: ${t('components.form.tooltip.streaming_mode_auto')}`
-          : streamingMode === 'webrtc'
-            ? `${t('components.form.tooltip.mode')}: ${t('components.form.tooltip.streaming_mode_webrtc')}`
-            : `${t('components.form.tooltip.mode')}: ${t('components.form.tooltip.streaming_mode_mse')}`,
-      icon: streamingMode === 'auto' ? StreamingModeAutoIcon : streamingMode === 'webrtc' ? StreamingModeWebrtcIcon : StreamingModeMseIcon,
-      onClick: () => togglePlayerStreamingMode(),
+      label: `${t('components.form.tooltip.mode')}: ${t(`components.form.tooltip.streaming_mode_${streaming.mode}`)}`,
+      icon: streaming.icon,
+      onClick: (event) => openControlMenu('streaming', event),
     },
     {
       id: 'mute',
@@ -570,23 +640,9 @@ const controlsEnd = computed<CuiCamviewControlItem[]>(() => [
   },
   {
     id: 'activity',
-    label: `${t('components.form.label.activity_mode')}: ${
-      !controlActivityMode.value
-        ? t('components.form.tooltip.activity_mode_per_camera')
-        : controlActivityMode.value === 'always-on'
-          ? t('components.form.tooltip.activity_mode_always_on')
-          : controlActivityMode.value === 'standby'
-            ? t('components.form.tooltip.activity_mode_standby')
-            : t('components.form.tooltip.activity_mode_activity')
-    }`,
-    icon: !controlActivityMode.value
-      ? ActivityModePerCameraIcon
-      : controlActivityMode.value === 'always-on'
-        ? ActivityModeWebcamIcom
-        : controlActivityMode.value === 'standby'
-          ? ActivityModeSleepIcon
-          : ActivityModeActivityIcon,
-    onClick: togglePlayerActivityMode,
+    label: `${t('components.form.label.activity_mode')}: ${t(`components.form.tooltip.activity_mode_${currentActivityMode.value.key}`)}`,
+    icon: currentActivityMode.value.icon,
+    onClick: (event) => openControlMenu('activity', event),
   },
   {
     id: 'fullscreen',
@@ -595,6 +651,47 @@ const controlsEnd = computed<CuiCamviewControlItem[]>(() => [
     onClick: toggleFullscreen,
   },
 ]);
+
+const controlMenu = ref<'resolution' | 'streaming' | 'activity'>('resolution');
+const bulkMenu = ref<'activity' | 'picture'>('activity');
+
+const bulkMenuItems = computed<MenuItem[]>(() =>
+  bulkMenu.value === 'activity'
+    ? activityItems(sharedValue('activityMode'), (mode) => updateSelected({ activityMode: mode }))
+    : pictureItems(sharedValue('snapshotInterval'), (seconds) => updateSelected({ snapshotInterval: seconds })),
+);
+
+const controlMenuItems = computed<MenuItem[]>(() => {
+  if (controlMenu.value === 'resolution') {
+    const group = t('components.form.tooltip.resolution');
+    return SOURCE_ROLE_ITEMS.map((item) => ({
+      group,
+      label: t(`components.form.tooltip.source_role_${item.key}`),
+      icon: item.icon,
+      active: item === currentSourceRole.value,
+      onClick: () => togglePlayerSourceRole(item.role),
+    }));
+  }
+  if (controlMenu.value === 'streaming') {
+    const group = t('components.form.tooltip.mode');
+    return STREAMING_MODE_ITEMS.map((item) => ({
+      group,
+      label: t(`components.form.tooltip.streaming_mode_${item.mode}`),
+      icon: item.icon,
+      active: item === currentStreamingMode.value,
+      onClick: () => togglePlayerStreamingMode(item.mode),
+    }));
+  }
+  const group = t('components.form.label.activity_mode');
+  return ACTIVITY_MODE_ITEMS.map((item) => ({
+    group,
+    label: t(`components.form.tooltip.activity_mode_${item.key}`),
+    description: t(`components.form.hint.activity_mode_${item.key}`),
+    icon: item.icon,
+    active: item === currentActivityMode.value,
+    onClick: () => setActivityMode(item.mode),
+  }));
+});
 
 const controlsProps = computed<CuiCamviewControlsProps>(() => ({
   start: controlsStart.value,
@@ -605,40 +702,20 @@ const controlsProps = computed<CuiCamviewControlsProps>(() => ({
   disabled: isLoading.value,
 }));
 
-const currentView = computed(() => views.value?.result.find((v) => v._id === uiSettings.value.camview.viewid) ?? views.value?.result[0]);
+const currentView = computed(() => {
+  const view = views.value?.result.find((v) => v._id === uiSettings.value.camview.viewid) || views.value?.result[0];
 
-const layout = computed(() => (editMode.value ? viewForm.value : currentView.value));
-const viewSize = computed(() => layout.value?.viewSize ?? 1);
-const slotCount = computed(() => camviewSlotCount(viewSize.value, layout.value?.grid));
-const fixedLayout = computed(() => viewSize.value === CAMVIEW_MAX_SLOTS);
-
-const savedCards = computed(() => {
-  const current = currentView.value;
-  const slots = emptyCards(current ? camviewSlotCount(current.viewSize, current.grid) : 1);
-  if (!current) return slots;
-
-  const overrides = current.viewSize === CAMVIEW_MAX_SLOTS ? undefined : uiSettings.value.camview.layouts?.[layoutKey(current._id)];
-  const available = new Map(cameras.value?.result.map((camera) => [camera._id, camera]));
-  for (const assignment of rearrangeDraft.value ?? current.cameras) {
-    const slot = slots[assignment.index];
-    if (!slot) continue;
-
-    slot.lastDroppedCamera = available.get(assignment.cameraId);
-    const position = overrides?.find((override) => override.index === assignment.index && (!override.cameraId || override.cameraId === assignment.cameraId));
-    if (position) {
-      slot.x = position.x;
-      slot.y = position.y;
-      slot.colSpan = position.w;
-      slot.rowSpan = position.h;
-    }
+  if (view) {
+    viewForm.value = view;
+    uiSettings.value.camview.viewid = view._id;
+  } else {
+    viewForm.value = {} as DBCamviewLayout;
   }
-  return slots;
-});
-const cards = computed(() => (editMode.value ? draftCards.value : savedCards.value));
 
-const viewCameraIds = computed(() => {
-  return currentView.value?.cameras?.map((c) => c.cameraId) ?? [];
+  return view;
 });
+
+const viewCameraIds = computed(() => currentView.value?.cameras?.flatMap((c) => [c.cameraId, ...(c.group ?? [])]) ?? []);
 
 const timelineCameraIds = computed(() => {
   const id = expandedCameraId.value;
@@ -647,9 +724,10 @@ const timelineCameraIds = computed(() => {
 
 const exportCameraId = computed(() => (timelineCameraIds.value.length === 1 ? timelineCameraIds.value[0] : undefined));
 
+// a group plays back only the camera it shows
 const playbackCameraIds = computed(() => {
-  const id = fullscreenCameraId.value;
-  return id && viewCameraIds.value.includes(id) ? [id] : timelineCameraIds.value;
+  const id = fullscreenCameraId.value ?? expandedCameraId.value;
+  return id && viewCameraIds.value.includes(id) ? [id] : (viewDndRef.value?.shownCameraIds ?? viewCameraIds.value);
 });
 
 const cameraNameMap = computed(() => {
@@ -660,10 +738,24 @@ const cameraNameMap = computed(() => {
 
 const playbackRole = computed(() => (playerControls.value.sourceRole === 'high-resolution' ? 'auto' : (playerControls.value.sourceRole ?? 'low-resolution')));
 const { master } = useMultiNvrPlayback(viewCameraIds, { sourceRole: playbackRole, scrubRole: 'low', activeIds: playbackCameraIds });
+const playbackActive = computed(() => master.mode.value !== 'idle');
 
 const timelineInitialTimestamp = computed(() =>
   master.mode.value !== 'idle' && master.currentTimestamp.value > 0 ? Math.floor(master.currentTimestamp.value / 1000) : undefined,
 );
+
+const viewSize = computed<DBCamviewViewSize>(() => {
+  if (editMode.value && viewForm.value.viewSize > 0) {
+    return viewForm.value.viewSize;
+  } else if (currentView.value) {
+    return currentView.value.viewSize;
+  } else {
+    return 1;
+  }
+});
+
+const viewGrid = computed(() => (editMode.value && viewForm.value.viewSize > 0 ? viewForm.value.grid : currentView.value?.grid));
+const viewShape = computed(() => camviewShape(viewSize.value, viewGrid.value));
 
 const items = computed(() => {
   const menuItems: MenuItem[] = [];
@@ -679,16 +771,6 @@ const items = computed(() => {
   return menuItems;
 });
 
-const addViewItems = computed<MenuItem[]>(() => {
-  return [
-    {
-      label: t('views.camview.new_view'),
-      icon: NewViewIcon,
-      onClick: () => openDialog('newView'),
-    },
-  ];
-});
-
 provide(FindObjectKey, find);
 
 function openDialog(type: 'newView' | 'editView' | 'removeView') {
@@ -698,6 +780,12 @@ function openDialog(type: 'newView' | 'editView' | 'removeView') {
       const isEdit = type === 'editView';
       const title = isEdit ? t('components.dialog.title.edit_view') : t('components.dialog.title.new_view');
 
+      if (isEdit) {
+        editView.value = true;
+      } else {
+        newView.value = true;
+      }
+
       dialog.openComponentDialog<CamviewFormProps>(CamviewFormDialog, {
         data: {
           title,
@@ -705,28 +793,16 @@ function openDialog(type: 'newView' | 'editView' | 'removeView') {
           confirmText: t('components.form.button.next'),
           contentProps: {
             form: isEdit ? viewForm.value : undefined,
-            type: 'view',
-            cameras: cameras.value?.result || [],
             views: views.value?.result || [],
           },
         },
         onConfirm: (data: DBCamviewLayout | undefined) => {
-          if (!data) return;
-
-          if (isEdit) {
-            const previous = viewForm.value;
-            const geometryChanged = previous.viewSize !== data.viewSize || previous.grid?.rows !== data.grid?.rows || previous.grid?.columns !== data.grid?.columns;
-            if (geometryChanged) {
-              draftCards.value = emptyCards(camviewSlotCount(data.viewSize, data.grid)).map((slot) => ({
-                ...slot,
-                lastDroppedCamera: draftCards.value[slot.index]?.lastDroppedCamera,
-              }));
-            }
-          } else {
-            draftCards.value = emptyCards(camviewSlotCount(data.viewSize, data.grid));
-            newView.value = true;
+          if (data) {
+            viewForm.value = data;
           }
-          viewForm.value = data;
+        },
+        onCancel: () => {
+          newView.value = false;
         },
       });
       break;
@@ -782,95 +858,137 @@ async function changeOrAddView(): Promise<void> {
       index: card.index,
       colSpan: card.colSpan,
       rowSpan: card.rowSpan,
+      activityMode: card.activityMode,
+      snapshotInterval: card.snapshotInterval,
+      group: card.group?.map((camera) => camera._id),
+      rotate: card.rotate,
+      follow: card.follow,
     }))
     .sort((a, b) => a.index - b.index);
+
+  if (!addedCameras.length) {
+    return;
+  }
 
   const viewData = deepToRaw(viewForm.value);
   viewData.cameras = addedCameras;
 
-  if (viewData._id) {
-    const previous = currentView.value;
-    const view = await patchView({ username: user.value.username, viewid: viewData._id, viewData });
-    if (previous && (previous.viewSize !== view.viewSize || previous.grid?.rows !== view.grid?.rows || previous.grid?.columns !== view.grid?.columns)) {
-      delete uiSettings.value.camview.layouts?.[`desktop:${view._id}`];
-      delete uiSettings.value.camview.layouts?.[`mobile:${view._id}`];
-    }
-    saveView(view);
-  } else {
-    const view = await addView({ username: user.value.username, viewData });
-    saveView(view);
+  const view = viewData._id
+    ? await patchView({ username: user.value.username, viewid: viewData._id, viewData })
+    : await addView({ username: user.value.username, viewData });
+  saveTiles(view._id);
+  saveView(view);
+}
+
+function storedTiles(viewId: string | undefined): StoredTiles {
+  if (!viewId) return {};
+  const key = layoutKey(viewId);
+  return { frames: uiSettings.value.camview.tiles?.[key], overrides: uiSettings.value.camview.layouts?.[key] };
+}
+
+function saveTiles(viewId: string): void {
+  const camview = uiSettings.value.camview;
+  const key = layoutKey(viewId);
+  if (camview.layouts) delete camview.layouts[key];
+  camview.tiles ??= {};
+  if (isTemplate(cards.value, viewShape.value, smBreakpoint.value)) delete camview.tiles[key];
+  else camview.tiles[key] = framesOf(cards.value);
+}
+
+function loadCards(): void {
+  const view = newView.value ? undefined : currentView.value;
+  cards.value = viewCards(viewShape.value, view, cameras.value?.result ?? [], storedTiles(view?._id), smBreakpoint.value);
+}
+
+function applyLayout(frames: CamviewTileFrame[]): void {
+  for (const { index, x, y, w, h } of frames) {
+    const card = cards.value[index];
+    if (card) Object.assign(card, { x, y, colSpan: w, rowSpan: h });
   }
 }
 
-function emptyCards(count: number): CardState[] {
-  return Array.from({ length: count }, (_, index) => ({ accept: 'camera', index }));
+function addCamera(camera: DBCamera, frame?: GsLayoutItem): void {
+  const empty = frame ? undefined : cards.value.find((card) => !card.lastDroppedCamera && !card.removed);
+  if (empty) empty.lastDroppedCamera = camera;
+  else addPlace(camera, frame);
 }
 
-function startEdit(): void {
-  if (!currentView.value) return;
-  viewForm.value = deepToRaw(currentView.value);
-  draftCards.value = savedCards.value.map((card) => ({ ...card }));
-  editView.value = true;
+function addPlace(camera?: DBCamera, frame?: GsLayoutItem): void {
+  if (places.value.length >= MAX_VIEW_TILES) return;
+  const at = frame ?? nextFrame(places.value);
+  cards.value.push({ accept: 'camera', index: cards.value.length, lastDroppedCamera: camera, x: at.x, y: at.y, colSpan: at.w, rowSpan: at.h });
+}
+
+function nextFrame(shown: CardState[]): GsLayoutItem {
+  const taken = framesOf(shown);
+  if (smBreakpoint.value) return { x: 0, y: Math.max(-1, ...taken.map((frame) => frame.y)) + 1, w: 1, h: 1 };
+  const size = smallestFrame(taken) ?? { w: GRID_SCALE, h: GRID_SCALE };
+  return freeFrame(taken, size, gridInfoOf(viewShape.value)?.cols ?? GRID_SCALE);
+}
+
+function removePlace(index: number): void {
+  const card = cards.value[index];
+  if (card && !card.lastDroppedCamera) card.removed = true;
+}
+
+function removeEmptyPlaces(): void {
+  for (const card of cards.value) {
+    if (!card.lastDroppedCamera) card.removed = true;
+  }
 }
 
 function dropCamera(index: number, camera: DBCamera): void {
-  assignCameraToSlot(draftCards.value, index, camera);
+  cards.value[index].lastDroppedCamera = camera;
 }
 
 function removeCamera(camera: DBCamera): void {
-  const index = draftCards.value.findIndex((card) => card.lastDroppedCamera?._id === camera._id);
-  assignCameraToSlot(draftCards.value, index);
+  for (const card of cards.value) {
+    if (card.lastDroppedCamera?.name === camera.name) emptyCard(card);
+  }
+}
+
+function emptyCard(card: CardState): void {
+  Object.assign(card, tileOf({}));
+}
+
+function fillCameras(): void {
+  const missing = unplacedCameras.value.slice();
+  for (const card of cards.value) {
+    if (!card.lastDroppedCamera && !card.removed) card.lastDroppedCamera = missing.shift();
+  }
+}
+
+function clearCameras(): void {
+  exitSelectionMode();
+  for (const card of cards.value) emptyCard(card);
+}
+
+function updateCard(index: number, patch: TilePatch): void {
+  const card = cards.value[index];
+  if (card) Object.assign(card, patch);
+}
+
+function removeSelected(): void {
+  for (const card of selectedCards.value) emptyCard(card);
+  exitSelectionMode();
+}
+
+function updateSelected(patch: TilePatch): void {
+  for (const card of selectedCards.value) Object.assign(card, patch);
+}
+
+function sharedValue<K extends keyof TilePatch>(key: K): TilePatch[K] | null {
+  const values = new Set(selectedCards.value.map((card) => card[key]));
+  return values.size === 1 ? [...values][0] : null;
+}
+
+function openBulkMenu(menu: typeof bulkMenu.value, event: Event): void {
+  bulkMenu.value = menu;
+  bulkMenuRef.value?.toggleMenu(event);
 }
 
 function layoutKey(viewId: string): string {
   return `${smBreakpoint.value ? 'mobile' : 'desktop'}:${viewId}`;
-}
-
-async function toggleRearrange(): Promise<void> {
-  const view = currentView.value;
-  const username = user.value?.username;
-  if (!view || !username || isLoading.value) return;
-
-  if (!rearrangeMode.value) {
-    if (fixedLayout.value) rearrangeDraft.value = view.cameras;
-    rearrangeMode.value = true;
-    return;
-  }
-
-  const assignments = rearrangeDraft.value;
-  if (assignments && assignments !== view.cameras) {
-    try {
-      await patchView({ username, viewid: view._id, viewData: { cameras: assignments } });
-    } catch {
-      toast.add({ severity: 'error', detail: t('views.camview.grid_rearrange_failed'), life: 5000 });
-      return;
-    }
-  }
-
-  rearrangeDraft.value = undefined;
-  rearrangeMode.value = false;
-}
-
-function swapSlots(from: number, to: number): void {
-  if (!rearrangeDraft.value || isLoading.value) return;
-  rearrangeDraft.value = swapCameraSlots(rearrangeDraft.value, from, to, slotCount.value);
-}
-
-function rearrangeCamera(cameras: DBCamviewLayoutCamera[]): void {
-  const viewId = currentView.value?._id;
-  if (!viewId) return;
-
-  if (!uiSettings.value.camview.layouts) {
-    uiSettings.value.camview.layouts = {};
-  }
-  uiSettings.value.camview.layouts[layoutKey(viewId)] = cameras.map((c) => ({
-    index: c.index,
-    cameraId: c.cameraId,
-    x: c.x ?? 0,
-    y: c.y ?? 0,
-    w: c.colSpan ?? 1,
-    h: c.rowSpan ?? 1,
-  }));
 }
 
 function expandCamera(camera: DBCamera, expanded: boolean): void {
@@ -887,10 +1005,11 @@ function onCameraFullscreen(camera: DBCamera, active: boolean): void {
 }
 
 function onTimelineEventSelect(payload: { timestamp: number; cameraId?: string }): void {
+  const id = payload.cameraId;
+  if (!id || !viewCameraIds.value.includes(id)) return;
   const current = expandedCameraId.value;
-  if (!current || !payload.cameraId || payload.cameraId === current) return;
-  if (!viewCameraIds.value.includes(payload.cameraId)) return;
-  viewDndRef.value?.expandCameraById(payload.cameraId);
+  if (!current) viewDndRef.value?.showCamera(id);
+  else if (id !== current) viewDndRef.value?.expandCameraById(id);
 }
 
 async function openFindMatch({ event, camera, timestamp }: SimilarResultOpen, pick: FindPick): Promise<void> {
@@ -907,6 +1026,20 @@ function saveView(view: DBCamviewLayout): void {
   uiSettings.value.camview.viewid = view._id;
   newView.value = false;
   editView.value = false;
+}
+
+async function setActivityMode(mode: CameraActivityMode | undefined): Promise<void> {
+  const view = currentView.value;
+  const username = user.value?.username;
+  if (!view || !username || activityMode.value === mode) return;
+
+  activityModeOverride.value = mode ?? null;
+
+  try {
+    await patchViewSilent({ username, viewid: view._id, viewData: { activityMode: mode ?? null } });
+  } catch {
+    activityModeOverride.value = undefined;
+  }
 }
 
 async function setCardFit(fit: DBCamviewCardFit): Promise<void> {
@@ -933,15 +1066,9 @@ function togglePlayerMute() {
   viewDndRef.value?.toggleShownPlayerMute(controls.muted);
 }
 
-function togglePlayerActivityMode() {
-  const mode = controlActivityMode.value;
-  uiSettings.value.camview.activityMode = !mode || (fixedLayout.value && !expandedPlayer.value && mode === 'activity')
-    ? 'always-on'
-    : mode === 'always-on'
-      ? 'standby'
-      : mode === 'standby'
-        ? (fixedLayout.value && !expandedPlayer.value ? undefined : 'activity')
-        : undefined;
+function openControlMenu(menu: typeof controlMenu.value, event: Event): void {
+  controlMenu.value = menu;
+  controlMenuRef.value?.toggleMenu(event);
 }
 
 async function togglePlayerSourceRole(state?: StreamingRole) {
@@ -975,7 +1102,7 @@ watch(timelineState, (active) => {
   if (active) timelineAnimating.value = true;
 });
 
-watch(activityMode, (mode) => (cameraCardModels.activityMode = mode));
+watch(activityMode, (mode) => (cameraCardModels.activityMode = mode), { immediate: true });
 
 watch(isFullscreen, () => {
   fullscreenControlsCollapsed.value = true;
@@ -986,7 +1113,11 @@ watch([exportCameraId, timelineState, fullscreenCameraId], () => {
   exportMode.value = false;
 });
 
-watch([editMode, rearrangeMode, () => currentView.value?._id], () => find.releaseAll(true));
+watch([editMode, () => currentView.value?._id], () => find.releaseAll(true));
+
+watch(editMode, (editing) => {
+  if (!editing) exitSelectionMode();
+});
 
 watch(timelineSegment, (segment) => {
   if (segment === 'find') timelineState.value = true;
@@ -995,20 +1126,36 @@ watch(timelineSegment, (segment) => {
 watch(
   () => currentView.value?._id,
   () => {
-    rearrangeDraft.value = undefined;
-    rearrangeMode.value = false;
     cardFitOverride.value = undefined;
-    Object.assign(gridPlayers, { muted: true, sourceRole: 'low-resolution', streamingMode: 'auto' });
+    activityModeOverride.value = undefined;
   },
 );
 
+// edits stay a draft until saved, nothing reloads the tiles while the editor is open
 watch(
-  currentView,
-  (view) => {
-    if (view && uiSettings.value.camview.viewid !== view._id) uiSettings.value.camview.viewid = view._id;
+  [currentView, cameras, () => storedTiles(currentView.value?._id)],
+  () => {
+    if (!editMode.value) loadCards();
   },
-  { immediate: true },
+  { deep: true, immediate: true },
 );
+
+watch(editMode, (editing) => {
+  if (!editing) loadCards();
+});
+
+watch(newView, (creating) => {
+  if (creating) loadCards();
+});
+
+watch(viewShape, (size, before) => {
+  if (editMode.value && size !== before) cards.value = templateCards(cards.value, size, smBreakpoint.value);
+});
+
+watch(smBreakpoint, (mobile) => {
+  if (!editMode.value) loadCards();
+  else placeCards(cards.value, viewShape.value, storedTiles(currentView.value?._id), mobile);
+});
 </script>
 
 <style scoped>

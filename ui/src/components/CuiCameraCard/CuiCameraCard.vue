@@ -39,19 +39,16 @@
         >
           <TransitionGroup name="fade">
             <div v-if="cameraDisabled && !nvrPlaybackVisible" key="disabled" class="absolute inset-0 bg-black flex items-center justify-center z-8 pointer-events-none">
-              <div class="flex flex-col items-center justify-center text-center gap-2">
-                <i-fluent:video-off-32-filled class="text-white/60 w-[50px] h-[50px]" />
-                <p v-if="isFullPlayer" class="text-white/50 text-sm max-w-xs">{{ $t('views.camera.camera_disabled') }}</p>
-                <p v-if="isFullPlayer" class="text-white/30 text-xs max-w-xs">{{ $t('views.camera.camera_disabled_hint') }}</p>
-              </div>
+              <CuiMediaNotice :title="$t('views.camera.camera_disabled')" :hint="$t('views.camera.camera_disabled_hint')" :compact="!isFullPlayer">
+                <template #icon><i-fluent:video-off-32-filled /></template>
+              </CuiMediaNotice>
             </div>
 
             <div v-if="isPrivate && !nvrPlaybackVisible" key="privacy" class="absolute inset-0 bg-black flex items-center justify-center z-5 pointer-events-none">
-              <div class="flex flex-col items-center justify-center text-center gap-2">
-                <i-mdi:eye-off class="text-white/60 w-[50px] h-[50px]" />
-                <p v-if="isFullPlayer" class="text-white/50 text-sm max-w-xs">{{ privacyText }}</p>
+              <CuiMediaNotice :title="privacyText" :hint="$t('components.player.privacy_hint')" :compact="!isFullPlayer">
+                <template #icon><i-mdi:eye-off /></template>
                 <Button
-                  v-if="isFullPlayer && hasPermission(undefined, 'admin')"
+                  v-if="hasPermission(undefined, 'admin')"
                   severity="secondary"
                   size="small"
                   class="dark-mode pointer-events-auto mt-2"
@@ -59,14 +56,17 @@
                   :loading="privacySwitching"
                   @click.stop="setPrivacy(cameraName, false)"
                 />
-              </div>
+              </CuiMediaNotice>
             </div>
 
-            <div v-if="liveResting && !liveBlocked" key="sleep" class="absolute inset-0 bg-black/80 flex items-center justify-center z-7 pointer-events-none">
-              <div class="flex flex-col items-center justify-center text-center">
-                <i-solar:moon-sleep-bold class="text-white w-[50px] h-[50px]" />
-                <p v-if="isFullPlayer" class="text-white/80 text-sm max-w-xs mt-3">{{ $t('components.player.stream_paused') }}</p>
-              </div>
+            <div
+              v-if="liveResting && !liveBlocked && !snapshotInterval"
+              key="sleep"
+              class="absolute inset-0 bg-black/80 flex items-center justify-center z-7 pointer-events-none"
+            >
+              <CuiMediaNotice :title="$t('components.player.stream_paused')" :hint="$t('components.player.stream_paused_hint')" :compact="!isFullPlayer">
+                <template #icon><i-solar:moon-sleep-bold /></template>
+              </CuiMediaNotice>
             </div>
 
             <div
@@ -85,12 +85,12 @@
             </div>
 
             <div
-              v-if="showPtz && !timelineState && !inStandby && !gridSearchActive && cameraDevice"
+              v-if="showPtz && !timelineState && !inStandby && !gridSearchActive && ptzSensor"
               key="ptz"
               class="absolute top-0 left-0 right-0 z-7 pointer-events-none transition-[bottom] duration-200"
               :style="{ bottom: showControl ? '48px' : '0px' }"
             >
-              <CuiPTZControl :camera-device />
+              <CuiPTZControl :sensor="ptzSensor" />
             </div>
           </TransitionGroup>
 
@@ -349,30 +349,14 @@
                 </div>
               </div>
 
-              <div v-if="nvrNoData || nvrLicenseRequired || codecUnsupported || nvrPlaybackFailed" class="absolute inset-0 z-3 pointer-events-none overflow-hidden">
+              <div v-if="playbackNotice" class="absolute inset-0 z-3 pointer-events-none overflow-hidden">
                 <div class="w-full h-full blur-xs">
                   <CuiCameraSnapshot v-if="camera" :camera :show-loading-screen="false" :image-style="{ objectFit: 'fill' }" />
                 </div>
                 <div class="absolute inset-0 flex items-center justify-center bg-black/60">
-                  <div class="flex flex-col items-center justify-center text-center">
-                    <i-mdi:license v-if="nvrLicenseRequired" class="text-white w-[50px] h-[50px]" />
-                    <i-mdi:movie-off v-else-if="codecUnsupported" class="text-white w-[50px] h-[50px]" />
-                    <i-mdi:alert-circle-outline v-else-if="nvrPlaybackFailed" class="text-white w-[50px] h-[50px]" />
-                    <i-mdi:video-off v-else class="text-white w-[50px] h-[50px]" />
-                    <p v-if="isFullPlayer" class="text-white/80 text-sm max-w-xs mt-3">
-                      {{
-                        nvrLicenseRequired
-                          ? $t('components.player.license_required')
-                          : codecUnsupported
-                            ? nvrPlaybackVisible
-                              ? $t('components.player.codec_unsupported_recording')
-                              : $t('components.player.codec_unsupported')
-                            : nvrPlaybackFailed
-                              ? $t('components.player.playback_failed')
-                              : $t('components.player.no_recording')
-                      }}
-                    </p>
-                  </div>
+                  <CuiMediaNotice :title="$t(playbackNotice.title)" :hint="$t(playbackNotice.hint)" :compact="!isFullPlayer">
+                    <template #icon><component :is="playbackNotice.icon" /></template>
+                  </CuiMediaNotice>
                 </div>
               </div>
 
@@ -381,6 +365,7 @@
                 key="snapshot"
                 ref="snapshotRef"
                 :camera
+                :refresh-every="liveResting ? snapshotInterval : undefined"
                 :show-loading-screen="false"
                 class="absolute inset-0 cursor-[inherit] z-0"
                 :image-style="{ objectFit: 'fill' }"
@@ -420,7 +405,7 @@
           </CuiCameraZoomable>
 
           <div
-            v-if="!liveResting && (showCameraName || liveIndicatorOverlay)"
+            v-if="(!liveResting || snapshotInterval) && (showCameraName || liveIndicatorOverlay)"
             class="absolute top-0 w-full p-4 flex items-center gap-2 pointer-events-none"
             :class="liveBlocked ? 'z-9' : 'z-6'"
           >
@@ -953,6 +938,7 @@
 
 <script setup lang="ts">
 import {
+  useCameraActivity,
   useCameraStream,
   useClassifierSensors,
   useFaceSensor,
@@ -971,6 +957,7 @@ import { enterNativePip, nativePipActive, registerAutoPipCandidate, unregisterAu
 import { randomLetter } from '@/common/utils.js';
 import ShareForm from '@/components/CuiDialog/templates/ShareForm/ShareForm.vue';
 import { FindObjectKey } from '@/components/CuiFindObjectView/types.js';
+import { PLAYBACK_NOTICES } from '@/components/CuiMediaNotice/types.js';
 import { GridSearchKey } from '@/components/CuiGridSearch/types.js';
 import { useCameraPtz } from '@/components/CuiPTZControl/useCameraPtz.js';
 import { isCapacitor } from '@/connection/runtime.js';
@@ -1076,12 +1063,12 @@ const {
   eventDescription,
   currentEvent,
   showShortcuts,
+  snapshotInterval,
 } = toRefs(props);
 
 camerasQuery.toggleQueryActivator('getCameraQuery', false);
 const { data: cameraObj, isBusy: cameraLoading } = camerasQuery.getCameraQuery(typeof cameraInfo.value === 'string' ? cameraInfo.value : '');
 
-const DETECTION_INDICATOR_TIMEOUT = 2000;
 const UNIFIED_MAX_ZOOM = 5;
 const PLAYER_TINY_BREAKPOINT = 200;
 const PLAYER_FULL_BREAKPOINT = 350;
@@ -1137,9 +1124,6 @@ const ptzState = ref(false);
 const timelineState = ref(false);
 const heatmapEnabled = ref(false);
 const zoneState = ref(false);
-const hasActiveDetection = ref(false);
-const activeDetectionKinds = ref<string[]>([]);
-const detectionKindLastSeen = new Map<string, number>();
 const initialHover = ref(true);
 const muted = ref(true);
 const timelineScrolling = ref(false);
@@ -1149,6 +1133,7 @@ const controlBarPopoverOpen = ref(false);
 const morePopoverOpen = ref(false);
 
 let panAtPointerDown = { x: 0, y: 0 };
+let revealOnTap = false;
 let lastPointerType = 'mouse';
 let isUserChangingResolution = false;
 let classifierWatchers: WatchHandle[] = [];
@@ -1215,6 +1200,10 @@ const {
 const cameraName = computed(() => (typeof cameraInfo.value === 'string' ? cameraInfo.value : cameraInfo.value.name));
 const morphTarget = computed(() => viewTransition.value && routerStore.morphCamera === cameraName.value);
 const camera = computed<DBCamera | undefined>(() => (typeof cameraInfo.value === 'string' ? cameraObj.value : cameraInfo.value));
+const streamActivityMode = computed(() => {
+  const mode = activityMode.value ?? camera.value?.interfaceSettings.activityMode ?? 'always-on';
+  return snapshotInterval.value && mode !== 'activity' ? 'standby' : mode;
+});
 const cameraId = computed(() => camera.value?._id);
 
 const nvr = computed<NvrPlayback | undefined>(() => {
@@ -1236,6 +1225,13 @@ const nvrNoData = computed(() => nvrPlaybackVisible.value && !nvrLicenseRequired
 const nvrPlaybackFailed = computed(() => nvrPlaybackVisible.value && !nvrLicenseRequired.value && (nvr.value?.playbackError.value ?? false));
 const nvrLoading = computed(() => nvrPlaybackVisible.value && (nvr.value?.loading.value ?? false));
 const codecUnsupported = computed(() => (nvrPlaybackVisible.value ? (nvr.value?.unsupported.value ?? false) : streamUnsupported.value));
+const playbackNotice = computed(() => {
+  if (nvrLicenseRequired.value) return PLAYBACK_NOTICES.license;
+  if (codecUnsupported.value) return nvrPlaybackVisible.value ? PLAYBACK_NOTICES.codec_recording : PLAYBACK_NOTICES.codec;
+  if (nvrPlaybackFailed.value) return PLAYBACK_NOTICES.failed;
+  if (nvrNoData.value) return PLAYBACK_NOTICES.no_recording;
+  return undefined;
+});
 const codecDegraded = computed(() => {
   if (nvrPlaybackVisible.value) return nvr.value?.playbackDegraded.value ?? null;
   if (!streamDegradedFrom.value) return null;
@@ -1279,7 +1275,7 @@ const cameraStream = useCameraStream({
   camera: cameraName,
   mode: selectedStreamingMode,
   resolution: selectedSourceRole,
-  activityMode: () => activityMode.value ?? camera.value?.interfaceSettings.activityMode ?? 'always-on',
+  activityMode: () => streamActivityMode.value,
   activityConfig: {
     standbyTimeout: 5000,
     activityTimeout: 5000,
@@ -1312,27 +1308,17 @@ const microphone = useCameraMicrophone({
 });
 const micActive = microphone.active;
 
-const { start: startDetectionIndicatorTimeout } = useTimeoutFn(
-  () => {
-    hasActiveDetection.value = false;
-    detectionKindLastSeen.clear();
-    activeDetectionKinds.value = [];
-  },
-  DETECTION_INDICATOR_TIMEOUT,
-  { immediate: false },
+const needsBoxes = computed(() => !nvrPlaybackVisible.value && boundingBoxOverlay.value && bboxEnabled.value);
+const needsActivity = computed(
+  () => !nvrPlaybackVisible.value && (detectionIndicatorOverlay.value || detectionIconsOverlay.value || cameraStream.activityMode.value === 'activity'),
 );
+const gatedCameraDevice = computed(() => (needsBoxes.value ? cameraDevice.value : undefined));
+const activity = useCameraActivity(() => (needsActivity.value ? cameraDevice.value : undefined));
 
-const needsDetections = computed(
-  () => !nvrPlaybackVisible.value && ((boundingBoxOverlay.value && bboxEnabled.value) || detectionIndicatorOverlay.value || detectionIconsOverlay.value),
-);
-const gatedCameraDevice = computed(() => (needsDetections.value ? cameraDevice.value : undefined));
-const wakesOnActivity = computed(() => !nvrPlaybackVisible.value && cameraStream.activityMode.value === 'activity');
-const activityCameraDevice = computed(() => (needsDetections.value || wakesOnActivity.value ? cameraDevice.value : undefined));
-
-const { sensor: motionSensor } = useMotionSensor(activityCameraDevice, () => camera.value?.assignments?.motion?.id);
-const { sensor: objectSensor } = useObjectSensor(activityCameraDevice, () => camera.value?.assignments?.object?.id);
-const { sensor: faceSensor } = useFaceSensor(gatedCameraDevice, () => camera.value?.assignments?.face?.id);
-const { sensor: licensePlateSensor } = useLicensePlateSensor(gatedCameraDevice, () => camera.value?.assignments?.licensePlate?.id);
+const { sensor: motionSensor } = useMotionSensor(gatedCameraDevice, () => camera.value?.assignments?.motion?.sensorId);
+const { sensor: objectSensor } = useObjectSensor(gatedCameraDevice, () => camera.value?.assignments?.object?.sensorId);
+const { sensor: faceSensor } = useFaceSensor(gatedCameraDevice, () => camera.value?.assignments?.face?.sensorId);
+const { sensor: licensePlateSensor } = useLicensePlateSensor(gatedCameraDevice, () => camera.value?.assignments?.licensePlate?.sensorId);
 const { sensors: classifierSensors } = useClassifierSensors(gatedCameraDevice);
 
 const isExpanded = computed(() => props.expanded ?? internalExpanded.value);
@@ -1382,8 +1368,15 @@ const arStyle = computed(() => {
 const playing = computed(() => !cameraStream.paused.value);
 const isPip = computed(() => cameraStream.isPip.value);
 
-const hasPtz = computed(() => (cameraDevice.value?.hasPtz.value ?? false) && hasPermission(undefined, 'admin'));
-const { hasHome: hasPtzHome, hasPresets: hasPtzPresets, presets: ptzPresets, goToHome: goToPtzHome, goToPreset: goToPtzPreset } = useCameraPtz(cameraDevice);
+const {
+  sensor: ptzSensor,
+  hasHome: hasPtzHome,
+  hasPresets: hasPtzPresets,
+  presets: ptzPresets,
+  goToHome: goToPtzHome,
+  goToPreset: goToPtzPreset,
+} = useCameraPtz(cameraDevice, () => camera.value?.assignments?.ptz?.sensorId);
+const hasPtz = computed(() => Boolean(ptzSensor.value) && hasPermission(undefined, 'admin'));
 const ptzPresetMenuItems = computed<MenuItem[]>(() => ptzPresets.value.map((preset) => ({ key: preset, label: preset, onClick: () => goToPtzPreset(preset) })));
 const hasMotionDetector = computed(() => cameraDevice.value?.hasMotionSensor.value ?? false);
 const hasObjectDetector = computed(() => cameraDevice.value?.hasObjectSensor.value ?? false);
@@ -1438,15 +1431,8 @@ const streamIsLoading = computed(() => {
   return !streamFinishedLoading.value || timelineScrolling.value;
 });
 const showCameraName = computed(() => cameraNameOverlay.value && hovered.value && !mdBreakpoint.value && isFullPlayer.value && !gridSearchActive.value);
-const showControl = computed(
-  () =>
-    control.value &&
-    (hovered.value || controlBarPopoverOpen.value || morePopoverOpen.value) &&
-    !liveResting.value &&
-    !liveBlocked.value &&
-    playerContainer.width.value >= 150 &&
-    !gridSearchActive.value,
-);
+const controlPossible = computed(() => control.value && !liveResting.value && !liveBlocked.value && playerContainer.width.value >= 150 && !gridSearchActive.value);
+const showControl = computed(() => controlPossible.value && (hovered.value || controlBarPopoverOpen.value || morePopoverOpen.value));
 const showPlayPauseIcon = computed(() => {
   if (nvrMode.value === 'play') return true;
   if (nvrMode.value !== 'idle') return false;
@@ -1458,6 +1444,8 @@ const streamPathIcon = computed(() => (showCornerInfo.value && !nvrPlaybackVisib
 const showPtzToolbar = computed(
   () => showControl.value && hasPtz.value && subcontrol.value && subcontrolPtzButton.value && isFullPlayer.value && !timelineState.value && !nvrPlaybackVisible.value,
 );
+const activeDetectionKinds = computed(() => [...activity.value.objects, ...activity.value.attributes, ...(activity.value.motion ? ['motion'] : [])]);
+const hasActiveDetection = computed(() => activeDetectionKinds.value.length > 0);
 const showDetectionIndicator = computed(() => detectionIndicatorOverlay.value && hasActiveDetection.value);
 const shortcutsAvailable = computed(() => showShortcuts.value || (fullscreenShortcuts.value && cameraStream.isFullscreen.value));
 const timelineVisible = computed(
@@ -1734,6 +1722,7 @@ function clearLiveFailure() {
 
 function onCardPointerDown(event: PointerEvent) {
   panAtPointerDown = { ...panValue.value };
+  revealOnTap = event.pointerType === 'touch' && controlPossible.value && !showControl.value;
   if (canLongPress.value) longPress.down(event);
 }
 
@@ -1761,8 +1750,11 @@ function onCardClick(event: MouseEvent) {
   } else if (tapsForRedirect.value) {
     openCamera();
   } else if (tapsForExpand.value && !liveResting.value) {
-    toggleExpand();
+    // on touch the first tap brings up the controls, the next one expands
+    if (revealOnTap) isHovered.value = true;
+    else toggleExpand();
   }
+  revealOnTap = false;
 }
 
 function openCamera() {
@@ -1949,29 +1941,6 @@ function toggleZoomAt(clientX: number, clientY: number) {
   }
 
   setTimeout(() => (isConstraining.value = false), 200);
-}
-
-function handleActivity(detections: Detection[]) {
-  cameraStream.reportActivity(Boolean(detections?.length));
-}
-
-function handleDetectionIndicator(detections: Detection[]) {
-  if (detections?.length) {
-    hasActiveDetection.value = true;
-    startDetectionIndicatorTimeout();
-  }
-}
-
-function trackDetectionKinds(kinds: string[]) {
-  if (!detectionIconsOverlay.value || !kinds.length) return;
-  const now = Date.now();
-  for (const kind of kinds) detectionKindLastSeen.set(kind, now);
-  for (const [kind, seen] of detectionKindLastSeen) {
-    if (now - seen > DETECTION_INDICATOR_TIMEOUT) detectionKindLastSeen.delete(kind);
-  }
-  const active = [...detectionKindLastSeen.keys()];
-  const current = activeDetectionKinds.value;
-  if (active.length !== current.length || active.some((kind, i) => kind !== current[i])) activeDetectionKinds.value = active;
 }
 
 function resumeStream() {
@@ -2365,14 +2334,12 @@ watch(
   (awake) => cameraStream.setKeepAwake(awake),
 );
 
+watch(hasActiveDetection, (active) => cameraStream.reportActivity(active), { immediate: true });
+
 watch(
   () => motionSensor.value?.properties.detections,
   (detections) => {
-    const detectionsArray = (detections ?? []) as FaceDetection[];
-    handleActivity(detectionsArray);
-    handleDetectionIndicator(detectionsArray);
-    trackDetectionKinds(detectionsArray.length ? ['motion'] : []);
-    drawCanvas('motion', drawableDetections(detectionsArray));
+    drawCanvas('motion', drawableDetections((detections ?? []) as FaceDetection[]));
   },
   { deep: true },
 );
@@ -2380,11 +2347,7 @@ watch(
 watch(
   () => objectSensor.value?.properties.detections,
   (detections) => {
-    const detectionsArray = (detections ?? []) as TrackedDetection[];
-    handleActivity(detectionsArray);
-    handleDetectionIndicator(detectionsArray);
-    trackDetectionKinds(detectionsArray.flatMap((d) => (d.attribute ? [d.label, d.attribute] : [d.label])));
-    drawCanvas('object', drawableDetections(detectionsArray));
+    drawCanvas('object', drawableDetections((detections ?? []) as TrackedDetection[]));
   },
   { deep: true },
 );

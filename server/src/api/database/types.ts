@@ -1,4 +1,4 @@
-import type { BaseCamera, Point, PropertySpecOverride, SENSOR_META, SensorSourceState, SensorType, Severity, UnitSystem } from '@camera.ui/sdk';
+import type { BaseCamera, CameraActivityMode, Point, PropertySpecOverride, SENSOR_META, SensorSourceState, SensorType, Severity, UnitSystem } from '@camera.ui/sdk';
 import type { CameraInputSettings } from '@camera.ui/sdk/internal';
 import type { Types } from '@eneris/push-receiver/dist/client.js';
 import type { NotificationSource } from '../../manager/types.js';
@@ -15,7 +15,6 @@ import type {
   UserLanguage,
 } from '../schemas/users.schema.js';
 import type { NavLayoutSettings } from '../types/index.js';
-import type { CAMVIEW_PRESETS } from '../schemas/users.schema.js';
 
 export interface DBCamera extends BaseCamera {
   sources: CameraInputSettings[];
@@ -740,7 +739,7 @@ export interface DBInstancesConfig {
   homeId: string;
 }
 
-export type DBCamviewViewSize = (typeof CAMVIEW_PRESETS)[number];
+export type DBCamviewViewSize = 1 | 4 | 6 | 7 | 9 | 10 | 12 | 13 | 15 | 16 | 20 | 26 | 32 | 40 | 46 | 52 | 58 | 64;
 
 export interface DBCamviewGrid {
   rows: number;
@@ -749,7 +748,7 @@ export interface DBCamviewGrid {
 
 export type DBCamviewCardFit = 'aspect' | 'contain' | 'fill' | 'cover';
 
-export type CamviewSettingsLayoutMode = 'dnd' | 'view';
+export type CamviewSettingsLayoutMode = 'view';
 
 export interface DBCamviewLayout {
   readonly _id: string;
@@ -759,6 +758,7 @@ export interface DBCamviewLayout {
   cameras: DBCamviewLayoutCamera[];
   type: CamviewSettingsLayoutMode;
   cardFit?: DBCamviewCardFit;
+  activityMode?: CameraActivityMode | null;
 }
 
 export interface DBCamviewLayoutCamera {
@@ -768,6 +768,11 @@ export interface DBCamviewLayoutCamera {
   rowSpan?: number;
   x?: number;
   y?: number;
+  activityMode?: CameraActivityMode;
+  snapshotInterval?: number;
+  group?: string[];
+  rotate?: number;
+  follow?: DBHomeCameraFollow;
 }
 
 export type DBPluginStorageValue = Record<string, any>;
@@ -817,6 +822,7 @@ export interface DBAutomation {
   edges: DBAutomationEdge[];
   suppressDuplicates: boolean;
   singleExecution: boolean;
+  restartOnTrigger?: boolean;
   requiresUpdate?: boolean;
   lastRun?: {
     status: 'success' | 'error' | 'running' | 'idle';

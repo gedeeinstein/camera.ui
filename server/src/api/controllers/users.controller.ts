@@ -1,6 +1,5 @@
 import { orderBy } from '@camera.ui/common/utils';
 import { writeFile } from 'node:fs/promises';
-import { ZodError } from 'zod';
 
 import { inject } from '../../container.js';
 import { INGRESS_USERNAME } from '../../services/config/constants.js';
@@ -685,10 +684,6 @@ export class UsersController {
 
       return reply.code(200).send(newView);
     } catch (error: any) {
-      if (error instanceof ZodError) {
-        return reply.code(400).send({ statusCode: 400, message: error.issues.map((issue) => issue.message).join(', ') });
-      }
-
       return reply.code(500).send({
         statusCode: 500,
         message: error.message,

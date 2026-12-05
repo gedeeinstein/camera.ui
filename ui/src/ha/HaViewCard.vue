@@ -20,7 +20,7 @@
       @rearrange="onRearrange"
     />
     <Button
-      v-if="view && view.viewSize !== CAMVIEW_MAX_SLOTS && props.config.rearrange !== false"
+      v-if="view && props.config.rearrange !== false"
       v-tooltip.left="{ value: rearrangeMode ? $t('views.camview.rearrange_done') : $t('views.camview.rearrange') }"
       severity="secondary"
       rounded
@@ -37,11 +37,11 @@
 </template>
 
 <script setup lang="ts">
-import { CAMVIEW_MAX_SLOTS, camviewSlotCount } from '@shared/types';
-
 import { CamerasQuery } from '@/api/routes/cameras.js';
 import { UsersQuery } from '@/api/routes/users.js';
 import CuiCameraViewDnD from '@/components/CuiCameraViewDnD/CuiCameraViewDnD.vue';
+import { viewCards } from '@/components/CuiCameraViewDnD/tiles.js';
+import { camviewShape } from '@/components/CuiCameraViewDnD/types.js';
 
 import type { CuiCameraCardModels, CuiCameraCardProps } from '@/components/CuiCameraCard/types.js';
 import type { CardState } from '@/components/CuiCameraViewDnD/types.js';
@@ -90,7 +90,7 @@ const problem = computed(() => {
 
 const cameraCardModels = computed<CuiCameraCardModels>(() => ({
   sourceRole: 'low-resolution',
-  activityMode: ACTIVITY_MODES.find((mode) => mode === props.config.activity_mode),
+  activityMode: ACTIVITY_MODES.find((mode) => mode === props.config.activity_mode) ?? view.value?.activityMode ?? undefined,
   streamingMode: 'auto',
 }));
 
@@ -133,28 +133,8 @@ watch(
   [view, cameras, uiSettings, smBreakpoint],
   () => {
     const current = view.value;
-    const cardsArray: CardState[] = Array.from({ length: current ? camviewSlotCount(current.viewSize, current.grid) : 1 }).map((_, index) => ({
-      accept: 'camera',
-      index,
-      lastDroppedCamera: undefined,
-    }));
-    if (current) {
-      const overrides = current.viewSize === CAMVIEW_MAX_SLOTS ? undefined : uiSettings.value.camview.layouts?.[layoutKey(current._id)];
-      const available = new Set(cameras.value?.result.map((c) => c._id) ?? []);
-      for (const item of current.cameras ?? []) {
-        const card = cardsArray[item.index];
-        if (!card) continue;
-        card.lastDroppedCamera = cameras.value?.result.find((c) => c._id === item.cameraId);
-        const override = overrides?.find((o) => o.index === item.index);
-        if (override && (!override.cameraId || available.has(override.cameraId))) {
-          card.x = override.x;
-          card.y = override.y;
-          card.colSpan = override.w;
-          card.rowSpan = override.h;
-        }
-      }
-    }
-    cards.value = cardsArray;
+    const overrides = current ? uiSettings.value.camview.layouts?.[layoutKey(current._id)] : undefined;
+    cards.value = viewCards(current ? camviewShape(current.viewSize, current.grid) : 1, current, cameras.value?.result ?? [], { overrides }, smBreakpoint.value);
   },
   { deep: true, immediate: true },
 );

@@ -266,6 +266,7 @@ export interface AutomationFlow {
   edges: AutomationEdge[];
   suppressDuplicates: boolean;
   singleExecution: boolean;
+  restartOnTrigger?: boolean;
   requiresUpdate?: boolean;
   lastRun?: {
     status: FlowRunStatus;
@@ -277,11 +278,14 @@ export interface AutomationFlow {
 }
 
 export interface AutomationBlueprint {
-  version: 1;
+  version: 1 | 2;
   name: string;
   description?: string;
   nodes: AutomationNode[];
   edges: AutomationEdge[];
+  suppressDuplicates?: boolean;
+  singleExecution?: boolean;
+  restartOnTrigger?: boolean;
 }
 
 export type AutomationInputType = 'camera' | 'plugin' | 'sensor' | 'notification-targets' | 'system-target' | 'text';
@@ -335,6 +339,7 @@ export interface CuiAutomationToolbarEmits {
   (e: 'toggle-enabled'): void;
   (e: 'toggle-suppress-duplicates'): void;
   (e: 'toggle-single-execution'): void;
+  (e: 'toggle-restart-on-trigger'): void;
   (e: 'show-history'): void;
 }
 
@@ -360,6 +365,7 @@ export interface CuiAutomationNodeConfigProps {
 export interface CuiAutomationNodeConfigEmits {
   (e: 'close'): void;
   (e: 'update:data', data: Partial<AutomationNodeData>): void;
+  (e: 'duplicate'): void;
   (e: 'delete'): void;
 }
 

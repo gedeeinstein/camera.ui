@@ -24,6 +24,12 @@
         "
         @toggle-single-execution="
           draft.singleExecution = !draft.singleExecution;
+          if (draft.singleExecution) draft.restartOnTrigger = false;
+          markDirty();
+        "
+        @toggle-restart-on-trigger="
+          draft.restartOnTrigger = !draft.restartOnTrigger;
+          if (draft.restartOnTrigger) draft.singleExecution = false;
           markDirty();
         "
       />
@@ -48,6 +54,7 @@
             class="w-[300px]"
             @close="store.selectedNodeId = null"
             @update:data="(data) => onUpdateNodeData(store.selectedNodeId!, data)"
+            @duplicate="onDuplicateNode"
             @delete="onDeleteNode"
           />
         </div>
@@ -135,7 +142,7 @@ import { validateDraft } from '@/components/CuiAutomation/config/flowValidation.
 import CuiAutomationMobileNodeConfig from '@/components/CuiAutomation/mobile/CuiAutomationMobileNodeConfig.vue';
 import { getNodeDefinition } from '@/components/CuiAutomation/nodeDefinitions.js';
 
-import type { AutomationFlow, AutomationNode, AutomationNodeType, CuiAutomationMobileNodeConfigProps } from '@/components/CuiAutomation/types.js';
+import type { AutomationBlueprint, AutomationFlow, AutomationNode, AutomationNodeType, CuiAutomationMobileNodeConfigProps } from '@/components/CuiAutomation/types.js';
 import type { CuiSpeedDialItem } from '@/components/CuiSpeedDial/types.js';
 
 const CuiAutomationRunsDialog = asyncComponent(() => import('@/components/CuiAutomation/CuiAutomationRunsDialog.vue'));
@@ -241,6 +248,7 @@ function loadNewDraft() {
     edges: [],
     suppressDuplicates: false,
     singleExecution: false,
+    restartOnTrigger: false,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
@@ -306,6 +314,7 @@ function toDbPayload() {
     enabled: draft.value.enabled,
     suppressDuplicates: draft.value.suppressDuplicates,
     singleExecution: draft.value.singleExecution,
+    restartOnTrigger: draft.value.restartOnTrigger ?? false,
     nodes: canvasNodes.map((n) => ({
       id: n.id,
       type: n.type ?? '',
@@ -395,6 +404,12 @@ function onMobileAddNode(nodeType: AutomationNodeType) {
   markDirty();
 }
 
+function onDuplicateNode() {
+  if (!store.selectedNodeId) return;
+  const copyId = canvasRef.value?.duplicateNode(store.selectedNodeId);
+  if (copyId) store.selectedNodeId = copyId;
+}
+
 function onDeleteNode() {
   if (store.selectedNodeId) {
     canvasRef.value?.removeNode(store.selectedNodeId);
@@ -425,11 +440,14 @@ async function onRun() {
 function onExportBlueprint() {
   if (!draft.value) return;
   onSave();
-  const blueprint = {
-    version: 1,
+  const blueprint: AutomationBlueprint = {
+    version: 2,
     name: draft.value.name,
     nodes: stripBlueprintSecrets(draft.value.nodes),
     edges: draft.value.edges,
+    suppressDuplicates: draft.value.suppressDuplicates,
+    singleExecution: draft.value.singleExecution,
+    restartOnTrigger: draft.value.restartOnTrigger ?? false,
   };
   const json = JSON.stringify(blueprint, null, 2);
   const blob = new Blob([json], { type: 'application/json' });

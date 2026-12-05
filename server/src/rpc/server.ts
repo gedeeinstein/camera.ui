@@ -152,6 +152,7 @@ export class NATS {
                   'rpc.camera.*.controller.rpc.snapshotWithMeta',
                   'rpc.camera.*.controller.rpc.probeStream',
                   'rpc.camera.*.controller.rpc.refreshStates',
+                  'rpc.camera.*.controller.rpc.onActivity',
 
                   'rpc.plugin.*.child.rpc.getInstanceId',
                   'rpc.plugin.*.child.rpc.getEvents',
@@ -212,8 +213,6 @@ export class NATS {
                   'coreManager.subscriber',
                   'camera.*.subscriber',
                   'camera.*.state',
-                  // still read by released nvr UI and tvOS builds
-                  'camera.*.events.subject',
                   'sensors.subject',
                   'sensor.*.subject',
                   'cast.device.*',

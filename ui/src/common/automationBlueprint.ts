@@ -240,10 +240,13 @@ export function resolveBlueprint(blueprint: AutomationStoreBlueprint, inputs: Wi
   const substituted = hasManifestInputs(blueprint) ? substituteManifest(blueprint.nodes, inputs, bindings) : substituteAutoScan(blueprint.nodes, inputs, bindings);
 
   return {
-    version: 1,
+    version: blueprint.version,
     name: blueprint.name,
     description: blueprint.description,
     nodes: stripBlueprintSecrets(substituted),
     edges: blueprint.edges,
+    suppressDuplicates: blueprint.suppressDuplicates,
+    singleExecution: blueprint.singleExecution,
+    restartOnTrigger: blueprint.restartOnTrigger,
   };
 }

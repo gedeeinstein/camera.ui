@@ -1,7 +1,7 @@
 import { numberFromEnv } from '../utils/utils.js';
 
 import type { UsableNetworkAddress } from '@camera.ui/common/network';
-import type { AssignedPlugin, CameraActivityMode, CameraZones, PluginAssignments, PluginContract, ProbeConfig, SchemaConfig, SensorType } from '@camera.ui/sdk';
+import type { AssignedPlugin, CameraZones, PluginAssignments, PluginContract, ProbeConfig, SchemaConfig, SensorType } from '@camera.ui/sdk';
 import type { Readable } from 'node:stream';
 import type { ApplicationResponse, DeviceSourceType } from '../../go2rtc/types.js';
 import type { PLUGIN_STATUS } from '../../plugins/types.js';
@@ -513,6 +513,11 @@ export interface CamerasSensorStorageParamsRequest {
 
 export interface CamerasExtensionsRequest {
   Querystring: { type: SensorType };
+}
+
+export interface CamerasSensorUseRequest {
+  Params: { cameraname: string; sensorId: string };
+  Body: { inUse: boolean };
 }
 
 export interface CameraZoneConfigPatchRequest {
@@ -1074,12 +1079,20 @@ export interface CamviewLayoutOverride {
   h: number;
 }
 
+export interface CamviewTileFrame {
+  index: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface CamviewSettings {
   dragDisabled?: boolean;
   detections?: boolean;
-  activityMode?: CameraActivityMode;
   viewid?: string;
   layouts?: Record<string, CamviewLayoutOverride[]>;
+  tiles?: Record<string, CamviewTileFrame[]>;
 }
 
 export type NavGroup = 'main' | 'manage' | 'system';

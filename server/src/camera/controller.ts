@@ -1,6 +1,6 @@
 import { isEqual, PromiseTimeout } from '@camera.ui/common/utils';
 import { callerIsViewer, RPCMethod } from '@camera.ui/rpc';
-import { API_EVENT, filter, pairwise, SensorType, Subject } from '@camera.ui/sdk';
+import { API_EVENT, BehaviorSubject, filter, pairwise, SensorType, Subject } from '@camera.ui/sdk';
 
 import { inject } from '../container.js';
 import { emitInternalEvent } from '../internal-bus.js';
@@ -9,11 +9,12 @@ import { NamespaceManager } from '../rpc/namespaces.js';
 import { buildSnapshotUrl, buildTargetUrl, createSourceName, isTalkUrl } from '../utils/camera.js';
 import { scaleJpeg } from '../utils/image.js';
 import { getSourceCodecInfo, setSourceCodecInfo } from './codecCache.js';
+import { NO_ACTIVITY } from './decoder/types.js';
 import { FrameWorker } from './decoder/worker.js';
 import { CameraDevice } from './index.js';
 import { detectionPaused, PauseTimers } from './pauses.js';
-import { privacyPlaceholder } from './privacyPlaceholder.js';
 import { SnapshotPrivacy } from './privacy/snapshot.js';
+import { privacyPlaceholder } from './privacyPlaceholder.js';
 import { SensorController } from './sensors/controller.js';
 import { SnapshotStore } from './snapshot-store.js';
 import { Fmp4Session } from './streaming/fmp4-session.js';
@@ -44,6 +45,7 @@ import type { Go2RtcApi } from '../go2rtc/api/index.js';
 import type { Go2RtcState, Go2RtcStreamState } from '../go2rtc/state.js';
 import type { Go2RTCOfferCodec, Go2RTCOffers } from '../go2rtc/types.js';
 import type {
+  CameraActivity,
   CameraDeviceInterface,
   CameraDeviceListenerMessagePayload,
   RefreshedStates,
@@ -83,9 +85,11 @@ export class CameraController extends CameraDevice implements CameraDeviceInterf
   private go2rtcState: Go2RtcState;
   private loggerService: LoggerService;
   private api: CameraUiAPI;
+  private readonly activityState = new BehaviorSubject<CameraActivity>(NO_ACTIVITY);
 
   private closeProxy?: () => Promise<void>;
   private detectionEventUnsub?: () => void;
+  private activityUnsub?: () => void;
   private autoRefreshInterval?: NodeJS.Timeout;
   private snapshotPrivacy: SnapshotPrivacy;
   private pauses: PauseTimers;
@@ -184,9 +188,12 @@ export class CameraController extends CameraDevice implements CameraDeviceInterf
 
     this.pauses.sync(this.camera);
 
-    const detectionEventSubject = NamespaceManager.detectionEventNamespaces(this.id).detectionEventSubject;
+    const { detectionEventSubject, activitySubject } = NamespaceManager.detectionEventNamespaces(this.id);
     this.detectionEventUnsub = await this.proxy.subscribe<DetectionEventMessage>(detectionEventSubject, (msg) => {
       this.#detectionEventSubject.next({ type: msg.type, event: msg.data });
+    });
+    this.activityUnsub = await this.proxy.subscribe<CameraActivity>(activitySubject, (activity) => {
+      this.activityState.next(activity);
     });
 
     if (this.disabled) {
@@ -218,6 +225,25 @@ export class CameraController extends CameraDevice implements CameraDeviceInterf
 
   public async implement(): Promise<void> {
     throw new Error('Method not implemented.');
+  }
+
+  @RPCMethod
+  public onActivity(callback: (activity: CameraActivity) => void | Promise<void>): () => void {
+    const viewer = callerIsViewer();
+    let sent = '';
+    const send = () => {
+      const activity = viewer && this.cameraSubject.getValue().privacy.enabled ? NO_ACTIVITY : this.activityState.getValue();
+      const key = JSON.stringify(activity);
+      if (key === sent) return;
+      sent = key;
+      Promise.resolve(callback(activity)).catch(() => {});
+    };
+    const activity = this.activityState.subscribe(send);
+    const privacy = viewer ? this.cameraSubject.subscribe(send) : undefined;
+    return () => {
+      activity.dispose();
+      privacy?.dispose();
+    };
   }
 
   @RPCMethod
@@ -369,6 +395,7 @@ export class CameraController extends CameraDevice implements CameraDeviceInterf
     this.stopAutoRefresh();
     this.snapshots.dispose();
     this.detectionEventUnsub?.();
+    this.activityUnsub?.();
     this.snapshotPrivacy.dispose();
     await this.frameWorker.destroy();
     await this.sensorController.destroy();
@@ -672,6 +699,7 @@ export class CameraController extends CameraDevice implements CameraDeviceInterf
       .subscribe(([oldState, newState]) => {
         this.logger.log(`FrameWorker ${newState ? 'started' : 'stopped'}`);
         this.triggerProxyEvent('frameWorkerState', newState);
+        if (!newState) this.activityState.next(NO_ACTIVITY);
 
         emitInternalEvent(newState ? 'camera:frameworker:started' : 'camera:frameworker:stopped', { cameraId: this.id, cameraName: this.name });
 

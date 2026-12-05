@@ -40,6 +40,7 @@ export class AutomationsService {
       edges: input.edges,
       suppressDuplicates: input.suppressDuplicates,
       singleExecution: input.singleExecution,
+      restartOnTrigger: input.restartOnTrigger,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -62,6 +63,7 @@ export class AutomationsService {
       if (input.edges !== undefined) current.edges = input.edges;
       if (input.suppressDuplicates !== undefined) current.suppressDuplicates = input.suppressDuplicates;
       if (input.singleExecution !== undefined) current.singleExecution = input.singleExecution;
+      if (input.restartOnTrigger !== undefined) current.restartOnTrigger = input.restartOnTrigger;
 
       current.requiresUpdate = false;
       current.updatedAt = Date.now();
@@ -170,12 +172,15 @@ export class AutomationsService {
       enabled: false,
       nodes: flow.nodes,
       edges: flow.edges,
-      suppressDuplicates: false,
-      singleExecution: false,
+      suppressDuplicates: input.suppressDuplicates,
+      singleExecution: input.singleExecution,
+      restartOnTrigger: input.restartOnTrigger,
     });
   }
 
-  public exportBlueprint(id: string): { version: number; name: string; nodes: DBAutomation['nodes']; edges: DBAutomation['edges'] } | undefined {
+  public exportBlueprint(
+    id: string,
+  ): (Pick<Required<DBAutomation>, 'name' | 'nodes' | 'edges' | 'suppressDuplicates' | 'singleExecution' | 'restartOnTrigger'> & { version: number }) | undefined {
     const automation = this.getById(id);
     if (!automation) return undefined;
 
@@ -184,6 +189,9 @@ export class AutomationsService {
       name: automation.name,
       nodes: automation.nodes,
       edges: automation.edges,
+      suppressDuplicates: automation.suppressDuplicates,
+      singleExecution: automation.singleExecution,
+      restartOnTrigger: automation.restartOnTrigger ?? false,
     };
   }
 
