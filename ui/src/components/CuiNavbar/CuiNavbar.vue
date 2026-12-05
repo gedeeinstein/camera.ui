@@ -20,8 +20,8 @@
             :src="getImageUrl('logo_animated.svg')"
             width="32px"
             height="32px"
-            title="camera.ui"
-            aria-label="camera.ui"
+            title="KAPITMAS CCTV"
+            aria-label="KAPITMAS CCTV"
             class="hover:scale-105 active:scale-105 focus:scale-105 transition-all"
           />
         </RouterLink>
@@ -29,7 +29,7 @@
         <div class="overflow-hidden w-full pr-4">
           <Transition name="fade">
             <div v-if="navbarWidth === NAVBAR_SIZE.EXPANDED" class="ml-2 w-full flex flex-row items-center">
-              <RouterLink to="/" class="text-white font-bold text-lg text-shadow">camera.ui</RouterLink>
+              <RouterLink to="/" class="text-white font-bold text-lg text-shadow">KAPITMAS CCTV</RouterLink>
               <Button
                 v-if="!navEditMode"
                 v-tooltip.bottom="$t('navigation.edit_nav')"
