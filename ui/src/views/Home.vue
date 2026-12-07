@@ -2,8 +2,8 @@
   <div class="flex flex-col">
     <CuiTopbarSlot position="center">
       <div class="flex flex-row items-center justify-center gap-2">
-        <InlineSvg :src="getImageUrl('logo_animated.svg')" width="18px" height="18px" title="camera.ui" aria-label="camera.ui" />
-        <span class="font-semibold text-xl truncate">camera.ui</span>
+        <InlineSvg :src="getImageUrl('logo_animated.svg')" width="18px" height="18px" title="KapitMas CCTV" aria-label="KapitMas CCTV" />
+        <span class="font-semibold text-xl truncate">KapitMas CCTV</span>
       </div>
     </CuiTopbarSlot>
 

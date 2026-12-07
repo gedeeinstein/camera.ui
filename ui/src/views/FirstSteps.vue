@@ -3,8 +3,8 @@
     <div class="border-color-bottom draggable-region">
       <div class="max-w-3xl mx-auto flex items-center justify-between px-4 py-3">
         <div class="flex items-center gap-2">
-          <InlineSvg :src="getImageUrl('logo_animated.svg')" width="20px" height="22px" title="camera.ui" aria-label="camera.ui" />
-          <span class="font-semibold">camera.ui</span>
+          <InlineSvg :src="getImageUrl('logo_animated.svg')" width="20px" height="22px" title="KapitMas CCTV" aria-label="KapitMas CCTV" />
+          <span class="font-semibold">KapitMas CCTV</span>
         </div>
         <Button class="cui-button-small non-draggable-region" severity="secondary" variant="text" :label="$t('components.form.button.logout')" @click="clickLogout" />
       </div>
@@ -40,8 +40,8 @@
                     <span class="text-muted">{{ $t('views.firststeps.welcome_to') }}</span>
 
                     <div class="flex flex-row items-center justify-center gap-2">
-                      <InlineSvg :src="getImageUrl('logo_animated.svg')" width="26px" height="32px" title="camera.ui" aria-label="camera.ui" />
-                      <span class="text-4xl">camera.ui</span>
+                      <InlineSvg :src="getImageUrl('logo_animated.svg')" width="26px" height="32px" title="KapitMas CCTV" aria-label="KapitMas CCTV" />
+                      <span class="text-4xl">KapitMas CCTV</span>
                     </div>
 
                     <p class="max-w-[375px] text-center text-muted">{{ $t('views.firststeps.slogan') }}</p>

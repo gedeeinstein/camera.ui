@@ -2,7 +2,7 @@
   <div>
     <div class="flex flex-col w-full gap-6">
       <div>
-        <span class="card-title">camera.ui</span>
+        <span class="card-title">KapitMas CCTV</span>
         <Card class="cui-card">
           <template #content>
             <div class="flex flex-col gap-6">
@@ -190,7 +190,7 @@
 
               <div class="flex flex-col sm:flex-row gap-6">
                 <div class="flex flex-col field-gap flex-1 min-w-0">
-                  <label for="logLevel" class="cui-label">camera.ui</label>
+                  <label for="logLevel" class="cui-label">KapitMas CCTV</label>
                   <Select v-model="loggingForm.level" input-id="logLevel" :options="logLevelOptions" option-label="label" option-value="value" fluid />
                   <Message severity="secondary" variant="simple" size="small" class="cui-input-hint">{{ $t('views.settings.system.log_level_hint') }}</Message>
                 </div>
