@@ -15,17 +15,20 @@ COPY shared/ ./shared/
 ENV CAMERA_UI_PORT=3443 CAMERA_UI_UI_PORT=3100
 
 RUN cd server && ./node_modules/.bin/tsc && npm run copy:files && node scripts/build-docs.mjs
+
+FROM build AS server-runtime
 RUN --mount=type=secret,id=proxy_ca \
     if [ -r /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi; \
     npm prune --prefix server --omit=dev --no-audit --no-fund
 
+FROM build AS ui-build
 COPY ui/ ./ui/
 RUN npm --prefix ui run build
 
 FROM base
 COPY --from=build /src/server/dist/server/ /opt/camera-ui/server/
-COPY --from=build /src/server/dist/interface/ /opt/camera-ui/interface/
-COPY --from=build /src/server/node_modules/ /opt/camera-ui/server/node_modules/
+COPY --from=ui-build /src/server/dist/interface/ /opt/camera-ui/interface/
+COPY --from=server-runtime /src/server/node_modules/ /opt/camera-ui/server/node_modules/
 COPY --chmod=755 docker/run-camera-ui /etc/s6-overlay/s6-rc.d/cameraui/run
 
 ENV CAMERA_UI_RUNMODE=docker
