@@ -12,14 +12,15 @@ RUN --mount=type=secret,id=proxy_ca \
 
 COPY server/ ./server/
 COPY shared/ ./shared/
-COPY ui/ ./ui/
 ENV CAMERA_UI_PORT=3443 CAMERA_UI_UI_PORT=3100
 
 RUN cd server && ./node_modules/.bin/tsc && npm run copy:files && node scripts/build-docs.mjs
-RUN npm --prefix ui run build
 RUN --mount=type=secret,id=proxy_ca \
     if [ -r /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi; \
     npm prune --prefix server --omit=dev --no-audit --no-fund
+
+COPY ui/ ./ui/
+RUN npm --prefix ui run build
 
 FROM base
 COPY --from=build /src/server/dist/server/ /opt/camera-ui/server/

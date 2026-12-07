@@ -42,7 +42,7 @@
 
             <div v-if="brand" class="flex flex-col items-center text-center pb-10">
               <InlineSvg :src="getImageUrl('logo_animated.svg')" height="64px" class="block" title="camera.ui" aria-label="camera.ui" />
-              <span class="mt-3 text-2xl font-bold">camera.ui</span>
+              <span class="mt-3 text-2xl font-bold">Kapit Mas CCTV</span>
               <span v-if="subtitle" class="text-sm text-muted mt-1 max-w-full truncate">{{ subtitle }}</span>
             </div>
 
