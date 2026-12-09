@@ -58,21 +58,29 @@
           </template>
         </CuiTopNavbarItem>
 
-        <Divider v-if="!editMode && currentView" layout="vertical" />
+        <Divider v-if="!editMode && currentView && viewsEditable" layout="vertical" />
 
-        <CuiTopNavbarItem v-if="!editMode && currentView" v-tooltip.bottom="{ value: $t('components.form.tooltip.delete') }" @click="openDialog('removeView')">
+        <CuiTopNavbarItem
+          v-if="!editMode && currentView && viewsEditable"
+          v-tooltip.bottom="{ value: $t('components.form.tooltip.delete') }"
+          @click="openDialog('removeView')"
+        >
           <template #icon>
             <i-mdi:delete width="100%" height="100%" />
           </template>
         </CuiTopNavbarItem>
 
-        <CuiTopNavbarItem v-if="!editView && !newView && currentView" v-tooltip.bottom="{ value: $t('components.form.tooltip.edit') }" @click="editView = true">
+        <CuiTopNavbarItem
+          v-if="!editView && !newView && currentView && viewsEditable"
+          v-tooltip.bottom="{ value: $t('components.form.tooltip.edit') }"
+          @click="editView = true"
+        >
           <template #icon>
             <i-mdi:pencil width="100%" height="100%" />
           </template>
         </CuiTopNavbarItem>
 
-        <CuiTopNavbarItem v-if="!editView && !newView" v-tooltip.bottom="{ value: $t('views.camview.new_view') }" @click="openDialog('newView')">
+        <CuiTopNavbarItem v-if="!editView && !newView && viewsEditable" v-tooltip.bottom="{ value: $t('views.camview.new_view') }" @click="openDialog('newView')">
           <template #icon>
             <i-mdi:plus width="100%" height="100%" />
           </template>
@@ -110,7 +118,10 @@
         </div>
 
         <div v-else-if="!currentView && !newView" class="flex flex-col w-full h-full">
-          <CuiEmptyState :title="$t('views.camview.no_views_configured')" :hint="$t('views.camview.no_views_configured_hint')">
+          <CuiEmptyState
+            :title="$t('views.camview.no_views_configured')"
+            :hint="viewsEditable ? $t('views.camview.no_views_configured_hint') : $t('views.camview.no_views_assigned_hint')"
+          >
             <template #icon>
               <i-mingcute:grid-fill />
             </template>
@@ -379,6 +390,7 @@ import CuiCameraViewDnD from '@/components/CuiCameraViewDnD/CuiCameraViewDnD.vue
 import { framesOf, freeFrame, isTemplate, placeCards, smallestFrame, templateCards, tileCameras, tileOf, viewCards } from '@/components/CuiCameraViewDnD/tiles.js';
 import { camviewShape, GRID_SCALE, gridInfoOf, MAX_VIEW_TILES, slotCountOf } from '@/components/CuiCameraViewDnD/types.js';
 import CamviewFormDialog from '@/components/CuiDialog/templates/CamviewForm/CamviewForm.vue';
+import { useViewAccess } from '@/composables/useViewAccess.js';
 import { FindObjectKey } from '@/components/CuiFindObjectView/types.js';
 import { TOPNAVBAR_HEIGHT } from '@/components/CuiTopNavbar/types.js';
 
@@ -448,6 +460,10 @@ const { mutate: deleteView, isPending: removeViewPending } = usersQuery.removeVi
 const { mutateAsync: addView, isPending: addViewPending } = usersQuery.createViewQuery();
 const { mutateAsync: patchView, isPending: patchViewPending } = usersQuery.patchViewQuery();
 const { mutateAsync: patchViewSilent } = usersQuery.patchViewQuerySilent();
+const { viewsEditable } = useViewAccess(
+  computed(() => views.value?.result.map((view) => view._id) ?? []),
+  (viewId) => (uiSettings.value.camview.viewid = viewId),
+);
 
 const { navbarWidth, navbarLeft } = toRefs(props);
 const menuRef = useTemplateRef<InstanceType<typeof CuiMenu>>('menuRef');
@@ -1034,6 +1050,8 @@ async function setActivityMode(mode: CameraActivityMode | undefined): Promise<vo
   if (!view || !username || activityMode.value === mode) return;
 
   activityModeOverride.value = mode ?? null;
+  // a limited user changes the picture for this visit only
+  if (!viewsEditable.value) return;
 
   try {
     await patchViewSilent({ username, viewid: view._id, viewData: { activityMode: mode ?? null } });
@@ -1048,6 +1066,7 @@ async function setCardFit(fit: DBCamviewCardFit): Promise<void> {
   if (!view || !username || cardFit.value === fit) return;
 
   cardFitOverride.value = fit;
+  if (!viewsEditable.value) return;
 
   try {
     await patchViewSilent({ username, viewid: view._id, viewData: { cardFit: fit } });

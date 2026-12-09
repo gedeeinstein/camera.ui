@@ -8,6 +8,7 @@ import type {
   DBCameraShortcut,
   DBCamviewLayout,
   DBUser,
+  DBViewAccess,
   EventTypesByCamera,
   MethodKeys,
   PaginationQuery,
@@ -32,6 +33,11 @@ export async function resetUserPasswordFn({ username }: { username: string }): P
 
 export async function getUserFn({ username, signal }: { username: string; signal: AbortSignal }): Promise<DBUser> {
   const response: AxiosResponse<DBUser> = await api.get(`/users/${username}`, { signal });
+  return response.data;
+}
+
+export async function putViewAccessFn({ username, viewAccess }: { username: string; viewAccess: DBViewAccess | null }): Promise<{ viewAccess: DBViewAccess | null }> {
+  const response: AxiosResponse<{ viewAccess: DBViewAccess | null }> = await api.put(`/users/${username}/view-access`, { viewAccess });
   return response.data;
 }
 
@@ -243,6 +249,17 @@ export class UsersQuery {
   public resetUserPasswordQuery() {
     return useMutation({
       mutationFn: resetUserPasswordFn,
+    });
+  }
+
+  public putViewAccessQuery() {
+    return useMutation({
+      mutationFn: putViewAccessFn,
+      onSuccess: async (_data, variables) => {
+        await this._queryClient.refetchQueries({ queryKey: ['usersList'] });
+        await this._queryClient.invalidateQueries({ queryKey: ['viewsList', variables.username] });
+        this.toast.add({ severity: 'success', detail: this.t('components.toast.view_access_saved'), life: 3000 });
+      },
     });
   }
 

@@ -46,6 +46,12 @@ export interface DBUser {
   firstLogin: boolean;
   preferences: DBUserPreferences;
   twoFactor?: DBUserTwoFactor;
+  viewAccess?: DBViewAccess;
+}
+
+export interface DBViewAccess {
+  viewIds: string[];
+  defaultViewId?: string;
 }
 
 export interface DBBackupSchedulerLastRun {

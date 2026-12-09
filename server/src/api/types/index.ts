@@ -812,6 +812,10 @@ export interface ViewsInsertRequest {
   Body: CreateViewInput;
 }
 
+export interface ViewAccessPutRequest {
+  Body: { viewAccess: { viewIds: string[]; defaultViewId?: string } | null };
+}
+
 export interface ViewsPatchRequest {
   Body: PatchViewInput;
 }

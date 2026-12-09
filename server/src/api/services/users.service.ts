@@ -1,11 +1,11 @@
 import { mergeWith } from '@camera.ui/common/utils';
 
 import { inject, tryInject } from '../../container.js';
-import { CAMVIEW_CUSTOM_GRID_SIZE } from '../schemas/users.schema.js';
+import { assignableViews, CAMVIEW_CUSTOM_GRID_SIZE, visibleViews } from '../schemas/users.schema.js';
 import { AuthService } from './auth.service.js';
 
 import type { Database } from '../database/index.js';
-import type { DBCamviewLayout, DBHiddenDevice, DBHiddenSensor, DBShortcut, DBUser, EventTypesByCamera, EventTypesField } from '../database/types.js';
+import type { DBCamviewLayout, DBHiddenDevice, DBHiddenSensor, DBShortcut, DBUser, DBViewAccess, EventTypesByCamera, EventTypesField } from '../database/types.js';
 
 export class UsersService {
   private dbs: Database;
@@ -192,6 +192,34 @@ export class UsersService {
     });
 
     return user?.preferences.cameras[cameraId]?.shortcuts;
+  }
+
+  public visibleViews(user: DBUser): DBCamviewLayout[] {
+    return visibleViews(user, this.list());
+  }
+
+  public async setViewAccess(username: string, viewAccess: DBViewAccess | null): Promise<DBViewAccess | null> {
+    const existing = this.findByName(username);
+    if (!existing) return null;
+
+    let next: DBViewAccess | undefined;
+    if (viewAccess) {
+      const known = new Set(assignableViews(this.list()).map((view) => view._id));
+      const viewIds = viewAccess.viewIds.filter((id) => known.has(id));
+      const defaultViewId = viewIds.find((id) => id === viewAccess.defaultViewId);
+      next = { viewIds, ...(defaultViewId && { defaultViewId }) };
+    }
+
+    await this.dbs.commit(this.dbs.usersDB, existing._id, (current) => {
+      if (!current) return undefined;
+
+      if (next) current.viewAccess = next;
+      else delete current.viewAccess;
+
+      return current;
+    });
+
+    return next ?? null;
   }
 
   public async createView(username: string, viewData: DBCamviewLayout): Promise<DBCamviewLayout> {

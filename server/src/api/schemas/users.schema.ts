@@ -108,6 +108,35 @@ export const camviewGridSchema = zod.object({
   columns: camviewGridDimension,
 });
 
+// set by an admin: the user only sees these views of the admin accounts and can not change them
+export const viewAccessSchema = zod.object({
+  viewIds: zod.string().array(),
+  defaultViewId: zod.string().optional(),
+});
+
+export const userViewAccessSchema = zod.object({ viewAccess: viewAccessSchema.nullable() }).strict();
+
+interface ViewAccessUser<V> {
+  role: string;
+  viewAccess?: zod.infer<typeof viewAccessSchema>;
+  preferences: { camview: { views: V[] } };
+}
+
+export function isViewLimited(user: Pick<ViewAccessUser<unknown>, 'role' | 'viewAccess'>): boolean {
+  return user.role === 'user' && user.viewAccess !== undefined;
+}
+
+export function assignableViews<V>(users: ViewAccessUser<V>[]): V[] {
+  return users.filter((user) => user.role !== 'user').flatMap((user) => user.preferences.camview.views);
+}
+
+export function visibleViews<V extends { _id: string }>(user: ViewAccessUser<V>, users: ViewAccessUser<V>[]): V[] {
+  if (!isViewLimited(user)) return user.preferences.camview.views;
+
+  const allowed = new Set(user.viewAccess!.viewIds);
+  return assignableViews(users).filter((view) => allowed.has(view._id));
+}
+
 export const userPreferencesCamviewViewsLayout = zod.object({
   _id: zod
     .string()

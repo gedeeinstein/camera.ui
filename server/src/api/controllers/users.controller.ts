@@ -25,6 +25,7 @@ import type {
   UsersInsertRequest,
   UsersParamsRequest,
   UsersPatchRequest,
+  ViewAccessPutRequest,
   ViewsInsertRequest,
   ViewsParamsRequest,
   ViewsPatchRequest,
@@ -568,6 +569,38 @@ export class UsersController {
     }
   }
 
+  public async putViewAccess(
+    req: FastifyRequest<AuthLoginRequest & AuthParamsRequest & UsersParamsRequest & ViewAccessPutRequest>,
+    reply: FastifyReply,
+  ): Promise<FastifyReply> {
+    try {
+      const user = this.service.findByName(req.params.username);
+
+      if (!user) {
+        return reply.code(404).send({
+          statusCode: 404,
+          message: 'User not exists',
+        });
+      }
+
+      if (user.role !== 'user') {
+        return reply.code(409).send({
+          statusCode: 409,
+          message: 'Views of an admin can not be limited',
+        });
+      }
+
+      const viewAccess = await this.service.setViewAccess(req.params.username, req.body.viewAccess);
+
+      return reply.code(200).send({ viewAccess });
+    } catch (error: any) {
+      return reply.code(500).send({
+        statusCode: 500,
+        message: error.message,
+      });
+    }
+  }
+
   public async insertView(
     req: FastifyRequest<AuthLoginRequest & AuthParamsRequest & UsersParamsRequest & ViewsInsertRequest>,
     reply: FastifyReply,
@@ -613,7 +646,7 @@ export class UsersController {
         });
       }
 
-      const view = user.preferences.camview.views.find((v) => v._id === req.params.viewid);
+      const view = this.service.visibleViews(user).find((v) => v._id === req.params.viewid);
 
       if (!view) {
         return reply.code(404).send({
@@ -645,7 +678,7 @@ export class UsersController {
         });
       }
 
-      const views = user.preferences.camview.views;
+      const views = this.service.visibleViews(user);
       const ordered = orderBy(views, ['name'], ['asc']);
 
       return ordered;

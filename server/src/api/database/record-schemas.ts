@@ -16,6 +16,7 @@ import {
   userPreferencesCameraRecordingsFilter,
   userPreferencesRecordingsFilters,
   userPreferencesTimeline,
+  viewAccessSchema,
 } from '../schemas/users.schema.js';
 
 const dbRolesSchema = zod.enum(['master', 'admin', 'user']);
@@ -55,6 +56,7 @@ export const dbUserSchema = zod.object({
   password: zod.string(),
   role: dbRolesSchema,
   firstLogin: zod.boolean().default(false),
+  viewAccess: viewAccessSchema.optional(),
   preferences: zod
     .object({
       language: userLanguageSchema.default('auto'),

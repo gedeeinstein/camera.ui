@@ -149,18 +149,21 @@
 import TrashIcon from '~icons/mdi/delete';
 import ResetPasswordIcon from '~icons/mdi/lock-reset';
 import EditIcon from '~icons/mdi/account-edit';
+import ViewAccessIcon from '~icons/mdi/view-grid';
 
 import { AuthQuery } from '@/api/routes/auth.js';
 import { UsersQuery } from '@/api/routes/users.js';
 import SecretCreatedDialog from '@/components/CuiDialog/templates/SecretCreated/SecretCreated.vue';
 import UserFormDialog from '@/components/CuiDialog/templates/UserForm/UserForm.vue';
+import ViewAccessDialog from '@/components/CuiDialog/templates/ViewAccess/ViewAccess.vue';
 import CuiMenu from '@/components/CuiMenu/CuiMenu.vue';
 
 import type { SecretCreatedProps } from '@/components/CuiDialog/templates/SecretCreated/types.js';
 import type { UserFormProps } from '@/components/CuiDialog/templates/UserForm/types.js';
+import type { ViewAccessProps } from '@/components/CuiDialog/templates/ViewAccess/types.js';
 import type { MenuItem } from '@/components/CuiMenu/types.js';
 import type { PassThrough } from '@openvue/core';
-import type { DBUser, PaginationQuery } from '@shared/types';
+import type { DBUser, DBViewAccess, PaginationQuery } from '@shared/types';
 import type { DataTablePassThroughOptions } from 'openvue';
 
 const authQuery = new AuthQuery();
@@ -178,6 +181,7 @@ const sessionsPagination = ref<PaginationQuery>({ page: 1, pageSize: -1 });
 const { data: users, isBusy: usersLoading } = usersQuery.getUsersQuery(pagination);
 const { mutate: removeUser, isPending: removeLoading } = usersQuery.removeUserQuery();
 const { mutateAsync: resetUserPassword } = usersQuery.resetUserPasswordQuery();
+const { mutate: putViewAccess } = usersQuery.putViewAccessQuery();
 const { data: userSessions, isBusy: tokensLoading } = authQuery.listAllSessionsQuery(sessionsPagination);
 const { mutate: revokeSession, isPending: revokeLoading } = authQuery.revokeSessionQuery();
 
@@ -210,6 +214,17 @@ const items = computed<MenuItem[]>(() => {
       },
       onClick: (data: DBUser) => {
         openUserDialog(data);
+      },
+    },
+    {
+      label: t('views.settings.view_access.title'),
+      icon: ViewAccessIcon,
+      hide: !menuUser.value || menuUser.value.role !== 'user',
+      buttonProps: {
+        disabled: isLoading.value,
+      },
+      onClick: (data: DBUser) => {
+        openViewAccessDialog(data);
       },
     },
     {
@@ -254,6 +269,21 @@ function openUserDialog(user?: DBUser) {
         user: toRaw(user),
         onStartPassword: openStartPasswordDialog,
       },
+    },
+  });
+}
+
+function openViewAccessDialog(user: DBUser) {
+  dialog.openComponentDialog<ViewAccessProps>(ViewAccessDialog, {
+    data: {
+      title: t('views.settings.view_access.title'),
+      confirmText: t('components.form.button.save'),
+      contentProps: {
+        user: toRaw(user),
+      },
+    },
+    onConfirm: (data: { viewAccess: DBViewAccess | null } | undefined) => {
+      if (data) putViewAccess({ username: user.username, viewAccess: data.viewAccess });
     },
   });
 }

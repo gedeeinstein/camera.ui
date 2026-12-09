@@ -1,5 +1,5 @@
 import { UsersController } from '../controllers/users.controller.js';
-import { onlyAdminCanDoThisAction, onlySameUserOrAdminCanDoThisAction, onlySessionCanDoThisAction } from '../middlewares/authPermission.middleware.js';
+import { limitedViewsCantBeChanged, onlyAdminCanDoThisAction, onlySameUserOrAdminCanDoThisAction, onlySessionCanDoThisAction } from '../middlewares/authPermission.middleware.js';
 import { validJWTNeeded } from '../middlewares/authValidation.middleware.js';
 import { pages } from '../middlewares/pagination.middleware.js';
 import { paginationQuerySchema } from '../schemas/common.schema.js';
@@ -13,6 +13,7 @@ import {
   patchUserSchema,
   userPreferencesCameraShortcutLayout,
   userPreferencesCamviewViewsLayout,
+  userViewAccessSchema,
   usernameParamsSchema,
   viewParamsSchema,
   viewsListParamsSchema,
@@ -234,6 +235,19 @@ export const UsersRoute: FastifyPluginAsync = async (app: FastifyInstance): Prom
   });
 
   app.withTypeProvider<ZodTypeProvider>().route({
+    method: 'PUT',
+    url: '/:username/view-access',
+    preValidation: [validJWTNeeded, onlyAdminCanDoThisAction, onlySessionCanDoThisAction],
+    handler: usersController.putViewAccess.bind(usersController),
+    schema: {
+      tags: ['Users'],
+      summary: 'Limit the camview views a user can see, null removes the limit',
+      params: usernameParamsSchema,
+      body: userViewAccessSchema,
+    },
+  });
+
+  app.withTypeProvider<ZodTypeProvider>().route({
     method: 'GET',
     url: '/:username/preferences/camview/views',
     preValidation: [validJWTNeeded, onlySameUserOrAdminCanDoThisAction],
@@ -250,7 +264,7 @@ export const UsersRoute: FastifyPluginAsync = async (app: FastifyInstance): Prom
   app.withTypeProvider<ZodTypeProvider>().route({
     method: 'DELETE',
     url: '/:username/preferences/camview/views',
-    preValidation: [validJWTNeeded, onlySameUserOrAdminCanDoThisAction],
+    preValidation: [validJWTNeeded, onlySameUserOrAdminCanDoThisAction, limitedViewsCantBeChanged],
     preSerialization: [pages],
     handler: usersController.removeAllViews.bind(usersController),
     schema: {
@@ -276,7 +290,7 @@ export const UsersRoute: FastifyPluginAsync = async (app: FastifyInstance): Prom
   app.withTypeProvider<ZodTypeProvider>().route({
     method: 'POST',
     url: '/:username/preferences/camview/views',
-    preValidation: [validJWTNeeded, onlySameUserOrAdminCanDoThisAction],
+    preValidation: [validJWTNeeded, onlySameUserOrAdminCanDoThisAction, limitedViewsCantBeChanged],
     handler: usersController.insertView.bind(usersController),
     schema: {
       tags: ['Users'],
@@ -289,7 +303,7 @@ export const UsersRoute: FastifyPluginAsync = async (app: FastifyInstance): Prom
   app.withTypeProvider<ZodTypeProvider>().route({
     method: 'PATCH',
     url: '/:username/preferences/camview/views/:viewid',
-    preValidation: [validJWTNeeded, onlySameUserOrAdminCanDoThisAction],
+    preValidation: [validJWTNeeded, onlySameUserOrAdminCanDoThisAction, limitedViewsCantBeChanged],
     handler: usersController.patchViewById.bind(usersController),
     schema: {
       tags: ['Users'],
@@ -302,7 +316,7 @@ export const UsersRoute: FastifyPluginAsync = async (app: FastifyInstance): Prom
   app.withTypeProvider<ZodTypeProvider>().route({
     method: 'DELETE',
     url: '/:username/preferences/camview/views/:viewid',
-    preValidation: [validJWTNeeded, onlySameUserOrAdminCanDoThisAction],
+    preValidation: [validJWTNeeded, onlySameUserOrAdminCanDoThisAction, limitedViewsCantBeChanged],
     preSerialization: [pages],
     handler: usersController.removeViewById.bind(usersController),
     schema: {

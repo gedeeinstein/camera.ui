@@ -1,3 +1,6 @@
+import { isViewLimited } from '../schemas/users.schema.js';
+import { UsersService } from '../services/users.service.js';
+
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AuthLoginRequest, AuthParamsRequest } from '../types/index.js';
 
@@ -33,6 +36,18 @@ export async function onlySameUserOrAdminCanDoThisAction(req: FastifyRequest<Aut
     return reply.code(403).send({
       statusCode: 403,
       message: 'Forbidden',
+    });
+  }
+
+  return {} as FastifyReply;
+}
+
+export async function limitedViewsCantBeChanged(req: FastifyRequest<AuthLoginRequest & AuthParamsRequest>, reply: FastifyReply): Promise<FastifyReply> {
+  const user = new UsersService().findByName(req.params.username!);
+  if (user && isViewLimited(user)) {
+    return reply.code(403).send({
+      statusCode: 403,
+      message: 'Forbidden: the views of this user are managed by an admin',
     });
   }
 
